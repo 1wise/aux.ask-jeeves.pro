@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "PXE Bits";
+  src: url("/assets/pxe-bits.ttf") format("truetype");
+  font-display: swap;
+}
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-pxe: "PXE Bits", "JetBrains Mono", monospace;
+
+  --color-aux-canvas: #f6f7f5;
+  --color-aux-surface: #ffffff;
+  --color-aux-subtle: #eff2ee;
+  --color-aux-border: #d7dfd8;
+  --color-aux-ink: #17261f;
+  --color-aux-muted: #53645b;
+  --color-aux-pine: #28523d;
+  --color-aux-pine-hover: #1e3f2e;
+  --color-aux-indigo: #3b4a82;
+  --color-aux-cyan: #0e7490;
+  --color-aux-copper: #c26d42;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-aux-ink);
+    background-color: var(--color-aux-canvas);
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

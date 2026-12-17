@@ -1,0 +1,30 @@
+# ============================================================================
+# AUX 8.1-beta.1 · SYSTEMD SERVICE (aux.ask-jeeves.pro en Excalibur)
+# ============================================================================
+# Timestamp        : 2026-12-17
+# Version          : 8.1-beta.1
+# Author & Credits : https://www.alawise.es/1-s
+# License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
+# ============================================================================
+
+[Unit]
+Description=Ask-Jeeves Crawler #01 (AUX 8.1-beta.1) on aux.ask-jeeves.pro
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/aux-ask-jeeves
+EnvironmentFile=-/opt/aux-ask-jeeves/.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=VITE_AUX_EDITION=standalone
+Environment=PUBLIC_CRAWLER_ORIGIN=https://aux.ask-jeeves.pro
+ExecStart=/opt/aux-ask-jeeves/node_modules/.bin/tsx server.ts
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+# ============================================================================
+# AUX 8.1-beta.1 · CADDYFILE PRODUCCION (aux.ask-jeeves.pro · A + AAAA)
+# ============================================================================
+# Timestamp        : 2026-12-17
+# Version          : 8.1-beta.1
+# Author & Credits : https://www.alawise.es/1-s
+# License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
+# ============================================================================
+
+aux.ask-jeeves.pro {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:3000 {
+    header_up Host {host}
+    header_up X-Real-IP {remote_host}
+    header_up X-Forwarded-Proto {scheme}
+  }
+}
