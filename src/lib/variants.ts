@@ -43,7 +43,7 @@ import {
   buildEffectiveAllowedHosts,
   compareVersionStrings,
   type RawDiscoveredItem,
-} from './crawler';
+} from './crawler.ts';
 
 /** Categorías de ecosistema para filtrar y recorrer todas las distros y herramientas. */
 export type CategoriaCatalogo =

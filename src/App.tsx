@@ -1195,6 +1195,25 @@ export default function App() {
               </a>
               <span>·</span>
               <a
+                href={PHAROS_ASK_JEEVES.repositorioGit}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="footer-github-link"
+                className="font-medium text-[#28523D] hover:underline"
+              >
+                GitHub
+              </a>
+              <span>·</span>
+              <button
+                type="button"
+                data-testid="footer-downloads-link"
+                onClick={() => setTabRastreador('publish')}
+                className="font-medium text-[#28523D] hover:underline"
+              >
+                Downloads
+              </button>
+              <span>·</span>
+              <a
                 href="https://www.alawise.es/1-s"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -1395,6 +1414,24 @@ export default function App() {
           <div className="mx-auto flex max-w-[1220px] flex-wrap items-center justify-between gap-2">
             <span>
               AUX {versionCatalogo} · A 1wise project · Shared knowledge. Open minds. ·{' '}
+              <a
+                href={PHAROS_ASK_JEEVES.repositorioGit}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#28523D] hover:underline"
+              >
+                GitHub
+              </a>
+              {' · '}
+              <a
+                href={PHAROS_ASK_JEEVES.descargaZipUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#28523D] hover:underline"
+              >
+                Download ZIP
+              </a>
+              {' · '}
               <a
                 href="https://www.alawise.es/1-s"
                 target="_blank"

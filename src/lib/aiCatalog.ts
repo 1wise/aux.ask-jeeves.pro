@@ -28,8 +28,8 @@
  */
 
 import type { AuxRecipe, CatalogEntry } from '../types/aux';
-import { clasificarCategoriaRecurso, type CategoriaCatalogo } from './variants';
-import { validarUrlPublicaPropuesta } from './proposal';
+import { clasificarCategoriaRecurso, type CategoriaCatalogo } from './variants.ts';
+import { validarUrlPublicaPropuesta } from './proposal.ts';
 
 /** Modos operativos admitidos por el Motor AI de Ask-Jeeves. */
 export type ModoMotorIa = 'crawler-url' | 'ipxe-cookmaster' | 'recommend';
@@ -108,6 +108,8 @@ export interface SolicitudCurlClienteRespuesta {
   catalog_total: number;
   curl_command: string;
   snippets?: Record<LenguajeSnippetCliente, string>;
+  system_prompt?: string;
+  catalog_context?: string;
 }
 
 /** Respuesta estructurada de `GET /api/ai/models` (sin exponer secretos). */

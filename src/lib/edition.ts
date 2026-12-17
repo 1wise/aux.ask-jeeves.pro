@@ -21,7 +21,7 @@
  * ============================================================================
  */
 
-import auxConfigData from '../../aux.config.json';
+import auxConfigData from '../../aux.config.json' with { type: 'json' };
 
 /** Configuración maestra documentada cargada desde `/aux.config.json`. */
 export const AUX_CONFIG = auxConfigData;
@@ -33,6 +33,10 @@ const dominioPadreCalculado = AUX_CONFIG.edition.parent_portal
   .replace(/^https?:\/\//i, '')
   .replace(/\/.*$/, '');
 
+const repositorioGitCalculado = (
+  AUX_CONFIG._metadata?.Repository || 'https://github.com/1wise/aux.1-s.es'
+).replace(/\/+$/, '');
+
 /** Metadatos públicos del despliegue independiente en Ask-Jeeves (derivados de `aux.config.json`). */
 export const PHAROS_ASK_JEEVES = {
   dominio: AUX_CONFIG.edition.domain,
@@ -40,6 +44,10 @@ export const PHAROS_ASK_JEEVES = {
   dominioPadre: dominioPadreCalculado,
   origenPadre: AUX_CONFIG.edition.parent_portal,
   origenAuxOficial: AUX_CONFIG.edition.aux_portal,
+  repositorioGit: repositorioGitCalculado,
+  descargaZipUrl: `${repositorioGitCalculado}/archive/refs/heads/main.zip`,
+  descargaTarGzUrl: `${repositorioGitCalculado}/archive/refs/heads/main.tar.gz`,
+  releasesGitUrl: `${repositorioGitCalculado}/releases`,
   nombreProducto: AUX_CONFIG.edition.product_name,
   lemaProducto: AUX_CONFIG.edition.tagline,
   identificadorServicio: AUX_CONFIG.edition.service_id,
@@ -175,15 +183,60 @@ ProtectSystem=strict
 [Install]
 WantedBy=multi-user.target`;
 
-  const comandosBuild = `# On Excalibur (${dominio} · A + AAAA ready)
-git clone https://github.com/1wise/aux.1-s.es.git ${deploy.working_directory}
+  const comandosActualizacion = `# 1. Update Excalibur from GitHub (${PHAROS_ASK_JEEVES.repositorioGit})
+cd ${deploy.working_directory}
+git pull --ff-only origin main
+
+# 2. Reinstall deps, test, build & restart systemd service
+npm ci
+npm test && npm run lint
+VITE_AUX_EDITION=standalone npm run build
+sudo systemctl restart aux-ask-jeeves.service
+
+# 3. Verify live production endpoints & 1wise owl favicon
+curl -fsS http://127.0.0.1:${puerto}/api/health && echo ""
+curl -fsS http://127.0.0.1:${puerto}/api/registry?limit=5 && echo ""
+curl -fsSI http://127.0.0.1:${puerto}/favicon.ico | head -n 5
+
+# Or run the all-in-one helper script:
+# bash deploy/install-excalibur.sh --pull`;
+
+  const comandosBuild = `# First-time install on Excalibur (${dominio} · A + AAAA ready)
+git clone ${PHAROS_ASK_JEEVES.repositorioGit}.git ${deploy.working_directory}
 cd ${deploy.working_directory}
 npm ci
 npm test && npm run lint
 VITE_AUX_EDITION=standalone npm run build
-NODE_ENV=production PORT=${puerto} PUBLIC_CRAWLER_ORIGIN=${origen} npx tsx server.ts`;
+NODE_ENV=production PORT=${puerto} PUBLIC_CRAWLER_ORIGIN=${origen} npm start`;
+
+  const scriptExcalibur = `#!/usr/bin/env bash
+set -euo pipefail
+APP_DIR="\${APP_DIR:-${deploy.working_directory}}"
+cd "\${APP_DIR}"
+if [[ "\${1:-}" == "--pull" || "\${GIT_PULL:-0}" == "1" ]]; then
+  git pull --ff-only
+fi
+npm ci
+npm test
+npm run lint
+VITE_AUX_EDITION=standalone npm run build
+sudo install -m 0644 "\${APP_DIR}/deploy/aux-ask-jeeves.service" /etc/systemd/system/aux-ask-jeeves.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now aux-ask-jeeves.service
+sudo systemctl restart aux-ask-jeeves.service
+sleep 2
+curl -fsS "http://127.0.0.1:\${PORT:-${puerto}}/api/health" && echo ""
+`;
 
   const auxConfigJson = JSON.stringify(AUX_CONFIG, null, 2);
 
-  return { caddyfile, nginx, systemd, comandosBuild, auxConfigJson };
+  return {
+    caddyfile,
+    nginx,
+    systemd,
+    comandosActualizacion,
+    comandosBuild,
+    scriptExcalibur,
+    auxConfigJson,
+  };
 }

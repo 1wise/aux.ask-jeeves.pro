@@ -480,9 +480,17 @@ export function AskJeevesAiPanel({
         }),
       });
 
-      const datos = (await res.json()) as RespuestaMotorIa & { error?: string };
-      if (!res.ok) {
-        throw new Error(datos.error || `AI engine returned HTTP ${res.status}.`);
+      const texto = await res.text();
+      let datos: (RespuestaMotorIa & { error?: string }) | null = null;
+      try {
+        datos = texto ? (JSON.parse(texto) as RespuestaMotorIa & { error?: string }) : null;
+      } catch {
+        throw new Error(
+          `AI API (/api/ai/ask) returned non-JSON HTTP ${res.status}. Ensure the AUX Node server (node server.ts) is running.`,
+        );
+      }
+      if (!res.ok || !datos) {
+        throw new Error(datos?.error || `AI engine returned HTTP ${res.status}.`);
       }
 
       setRespuesta(datos);
@@ -538,9 +546,17 @@ export function AskJeevesAiPanel({
           origin_api_opt_in: profilusActivo === 'proveedor' ? optInApiOrigen : false,
         }),
       });
-      const datos = (await res.json()) as SolicitudCurlClienteRespuesta & { error?: string };
-      if (!res.ok) {
-        throw new Error(datos.error || `Unable to build client curl (HTTP ${res.status}).`);
+      const texto = await res.text();
+      let datos: (SolicitudCurlClienteRespuesta & { error?: string }) | null = null;
+      try {
+        datos = texto ? (JSON.parse(texto) as SolicitudCurlClienteRespuesta & { error?: string }) : null;
+      } catch {
+        throw new Error(
+          `Client request API (/api/ai/client-request) returned non-JSON HTTP ${res.status}. Ensure the AUX Node server is running.`,
+        );
+      }
+      if (!res.ok || !datos) {
+        throw new Error(datos?.error || `Unable to build client curl (HTTP ${res.status}).`);
       }
       setCurlCliente(datos);
     } catch (error) {
@@ -599,9 +615,17 @@ export function AskJeevesAiPanel({
           candidates_considered: curlCliente?.candidates_considered,
         }),
       });
-      const datos = (await res.json()) as RespuestaMotorIa & { error?: string };
-      if (!res.ok) {
-        throw new Error(datos.error || `Validation failed (HTTP ${res.status}).`);
+      const texto = await res.text();
+      let datos: (RespuestaMotorIa & { error?: string }) | null = null;
+      try {
+        datos = texto ? (JSON.parse(texto) as RespuestaMotorIa & { error?: string }) : null;
+      } catch {
+        throw new Error(
+          `Validation API (/api/ai/validate-response) returned non-JSON HTTP ${res.status}. Ensure the AUX Node server is running.`,
+        );
+      }
+      if (!res.ok || !datos) {
+        throw new Error(datos?.error || `Validation failed (HTTP ${res.status}).`);
       }
       setRespuesta(datos);
     } catch (error) {
@@ -1371,6 +1395,43 @@ export function AskJeevesAiPanel({
                 </button>
                 <button
                   type="button"
+                  data-testid="download-prompt-catalog-json"
+                  onClick={() => {
+                    let parsedContext: unknown = curlCliente.catalog_context || null;
+                    if (typeof curlCliente.catalog_context === 'string') {
+                      try {
+                        parsedContext = JSON.parse(curlCliente.catalog_context);
+                      } catch {
+                        parsedContext = curlCliente.catalog_context;
+                      }
+                    }
+                    downloadTextFile(
+                      `aux-ai-prompt-catalog-${curlCliente.mode}.json`,
+                      JSON.stringify(
+                        {
+                          schema: 'aux-ai-grounded-request-v1',
+                          mode: curlCliente.mode,
+                          model: curlCliente.model,
+                          provider: curlCliente.provider_label,
+                          candidates_considered: curlCliente.candidates_considered,
+                          catalog_total: curlCliente.catalog_total,
+                          system_prompt: curlCliente.system_prompt || '',
+                          catalog_context: parsedContext,
+                        },
+                        null,
+                        2,
+                      ),
+                      'application/json;charset=utf-8',
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#C6D1C8] bg-white px-2.5 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] whitespace-nowrap shrink-0"
+                  title="Download the exact system prompt and grounded catalog candidates JSON sent to the model"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#28523D]" aria-hidden="true" />
+                  Prompt + Catalog
+                </button>
+                <button
+                  type="button"
                   data-testid="copy-client-curl-button"
                   onClick={() => void copiarComandoCurl()}
                   className="inline-flex items-center gap-1.5 rounded-md border border-[#28523D] bg-white px-3 py-1.5 text-xs font-medium text-[#28523D] hover:bg-[#ECF3EE] whitespace-nowrap shrink-0"
@@ -1393,6 +1454,34 @@ export function AskJeevesAiPanel({
             <pre className="max-h-56 overflow-auto rounded-md border border-[#1E3B27] bg-[#0B1710] p-3 font-mono text-[11px] leading-relaxed text-[#D8F3DC]">
               {curlCliente.snippets?.[lenguajeSnippet] || curlCliente.curl_command}
             </pre>
+
+            {(curlCliente.system_prompt || curlCliente.catalog_context) && (
+              <details className="rounded-md border border-[#DCE4DE] bg-white px-3 py-2 text-xs">
+                <summary className="cursor-pointer font-medium text-[#17261F]">
+                  Inspect embedded System Prompt &amp; Grounded Catalog ({curlCliente.candidates_considered} candidates)
+                </summary>
+                <div className="mt-2.5 space-y-2">
+                  {curlCliente.system_prompt && (
+                    <div>
+                      <p className="font-mono text-[11px] font-semibold text-[#28523D]">SYSTEM PROMPT</p>
+                      <pre className="mt-1 max-h-32 overflow-auto rounded border border-[#E4EAE5] bg-[#F8FAF8] p-2 font-mono text-[11px] whitespace-pre-wrap text-[#17261F]">
+                        {curlCliente.system_prompt}
+                      </pre>
+                    </div>
+                  )}
+                  {curlCliente.catalog_context && (
+                    <div>
+                      <p className="font-mono text-[11px] font-semibold text-[#28523D]">
+                        CATALOG CONTEXT JSON ({curlCliente.candidates_considered} / {curlCliente.catalog_total} entries)
+                      </p>
+                      <pre className="mt-1 max-h-40 overflow-auto rounded border border-[#E4EAE5] bg-[#F8FAF8] p-2 font-mono text-[11px] text-[#17261F]">
+                        {curlCliente.catalog_context}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              </details>
+            )}
 
             {catalogoModelos.service_policy.client_response_import_enabled && (
               <div className="space-y-2 border-t border-[#E4EAE5] pt-3">

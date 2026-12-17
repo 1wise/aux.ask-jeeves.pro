@@ -24,10 +24,13 @@
 
 import { useMemo, useState } from 'react';
 import {
+  Archive,
   Check,
   Copy,
   Download,
   ExternalLink,
+  FileCode2,
+  GitBranch,
   Globe,
   Loader2,
   Play,
@@ -39,7 +42,7 @@ import {
   PHAROS_ASK_JEEVES,
   type ModoEdicionAux,
 } from '../lib/edition';
-import { copyToClipboard, downloadJsonFile } from '../utils/download';
+import { copyToClipboard, downloadJsonFile, downloadTextFile } from '../utils/download';
 
 /** Propiedades recibidas por el panel de publicación independiente Ask-Jeeves. */
 interface AskJeevesPublishPanelProps {
@@ -50,9 +53,10 @@ interface AskJeevesPublishPanelProps {
   declaredSlots: number;
   editionMode: ModoEdicionAux;
   onChangeEditionMode: (modo: ModoEdicionAux) => void;
+  onExportCatalog?: () => void;
 }
 
-type TipoPlantillaDespliegue = 'config' | 'caddy' | 'nginx' | 'systemd' | 'build';
+type TipoPlantillaDespliegue = 'update' | 'config' | 'caddy' | 'nginx' | 'systemd' | 'build';
 
 interface RutaPruebaApi {
   id: string;
@@ -106,8 +110,9 @@ export function AskJeevesPublishPanel({
   declaredSlots,
   editionMode,
   onChangeEditionMode,
+  onExportCatalog,
 }: AskJeevesPublishPanelProps) {
-  const [plantillaActiva, setPlantillaActiva] = useState<TipoPlantillaDespliegue>('config');
+  const [plantillaActiva, setPlantillaActiva] = useState<TipoPlantillaDespliegue>('update');
   const [claveCopiada, setClaveCopiada] = useState<string | null>(null);
   const [rutaProbando, setRutaProbando] = useState<string | null>(null);
   const [respuestaViva, setRespuestaViva] = useState<{
@@ -124,15 +129,17 @@ export function AskJeevesPublishPanel({
   );
 
   const textoPlantillaActual =
-    plantillaActiva === 'config'
-      ? plantillas.auxConfigJson
-      : plantillaActiva === 'caddy'
-        ? plantillas.caddyfile
-        : plantillaActiva === 'nginx'
-          ? plantillas.nginx
-          : plantillaActiva === 'systemd'
-            ? plantillas.systemd
-            : plantillas.comandosBuild;
+    plantillaActiva === 'update'
+      ? plantillas.comandosActualizacion
+      : plantillaActiva === 'config'
+        ? plantillas.auxConfigJson
+        : plantillaActiva === 'caddy'
+          ? plantillas.caddyfile
+          : plantillaActiva === 'nginx'
+            ? plantillas.nginx
+            : plantillaActiva === 'systemd'
+              ? plantillas.systemd
+              : plantillas.comandosBuild;
 
   const comandoCurlBarrido = `curl -sS -X POST "${PHAROS_ASK_JEEVES.origen}/api/crawler/catalog-sweep" \\
   -H "Content-Type: application/json" \\
@@ -155,7 +162,15 @@ export function AskJeevesPublishPanel({
     const inicio = performance.now();
     try {
       const resp = await fetch(via.ruta);
-      const datos = await resp.json();
+      const texto = await resp.text();
+      let datos: unknown;
+      try {
+        datos = JSON.parse(texto);
+      } catch {
+        throw new Error(
+          `Endpoint ${via.ruta} returned non-JSON HTTP ${resp.status}. Ensure the AUX Node server (npm start / node server.ts) is running.`,
+        );
+      }
       setRespuestaViva({
         ruta: via.ruta,
         httpStatus: resp.status,
@@ -278,6 +293,166 @@ export function AskJeevesPublishPanel({
               Exposes live <code className="font-mono text-[#17261F]">/api/crawler/manifest</code> and paginated{' '}
               <code className="font-mono text-[#17261F]">/api/crawler/catalog</code> JSON feeds ready for{' '}
               <span className="font-mono text-[#17261F]">{PHAROS_ASK_JEEVES.dominioPadre}</span> indexing and CI bots.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Bloque 1B: Repositorio GitHub y Zona de Descargas del Proyecto */}
+      <section
+        data-testid="project-downloads-zone"
+        aria-label="GitHub repository and project downloads"
+        className="rounded-lg border border-[#D7DFD8] bg-white p-5 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8EDE9] pb-4">
+          <div className="flex items-start gap-2.5 max-w-2xl">
+            <GitBranch className="mt-0.5 h-4 w-4 text-[#28523D] shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-mono text-[11px] font-semibold text-[#28523D]">
+                OPEN SOURCE REPOSITORY &amp; DOWNLOAD ZONE
+              </p>
+              <h3 className="mt-0.5 text-sm font-semibold text-[#17261F]">
+                GitHub Source, Release Archives &amp; Project Downloads
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#53645B]">
+                Clone, pull updates to Excalibur, or download the source archives, live {totalResources}-entry catalog,
+                master configuration, and Excalibur installer directly.
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={PHAROS_ASK_JEEVES.repositorioGit}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="github-repo-primary-link"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#17261F] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#28523D] transition-colors whitespace-nowrap shrink-0"
+          >
+            <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+            Open GitHub Repo
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* Columna 1: Código fuente GitHub */}
+          <div className="rounded-md border border-[#E4EAE5] bg-[#FAFBF9] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Archive className="h-4 w-4 text-[#28523D]" aria-hidden="true" />
+                <h4 className="text-xs font-semibold text-[#17261F]">GitHub Source &amp; Releases</h4>
+              </div>
+              <span className="font-mono text-[11px] text-[#53645B]">1wise/aux.1-s.es</span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={PHAROS_ASK_JEEVES.descargaZipUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Source (.zip)
+              </a>
+              <a
+                href={PHAROS_ASK_JEEVES.descargaTarGzUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Source (.tar.gz)
+              </a>
+              <a
+                href={PHAROS_ASK_JEEVES.releasesGitUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
+              >
+                Releases
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded border border-[#DCE4DE] bg-white px-2.5 py-1.5">
+              <code className="truncate font-mono text-[11px] text-[#17261F]">
+                git clone {PHAROS_ASK_JEEVES.repositorioGit}.git
+              </code>
+              <button
+                type="button"
+                onClick={() =>
+                  void copiarConConfirmacion('git-clone', `git clone ${PHAROS_ASK_JEEVES.repositorioGit}.git`)
+                }
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#28523D] hover:underline shrink-0"
+              >
+                {claveCopiada === 'git-clone' ? (
+                  <>
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Columna 2: Descargas directas de artefactos del proyecto */}
+          <div className="rounded-md border border-[#E4EAE5] bg-[#FAFBF9] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileCode2 className="h-4 w-4 text-[#28523D]" aria-hidden="true" />
+                <h4 className="text-xs font-semibold text-[#17261F]">Direct Project Artifacts (AUX {catalogVersion})</h4>
+              </div>
+              <span className="font-mono text-[11px] text-[#53645B]">{totalResources} entries</span>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {onExportCatalog && (
+                <button
+                  type="button"
+                  onClick={onExportCatalog}
+                  className="inline-flex items-center gap-1.5 rounded bg-[#28523D] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1E3F2E]"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  catalog.json
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => downloadTextFile('aux.config.json', plantillas.auxConfigJson, 'application/json')}
+                className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                aux.config.json
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadTextFile('install-excalibur.sh', plantillas.scriptExcalibur, 'text/x-shellscript')
+                }
+                className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                install-excalibur.sh
+              </button>
+              <button
+                type="button"
+                onClick={descargarPaqueteDespliegue}
+                className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Deploy Pack (.json)
+              </button>
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-[#53645B]">
+              To update Excalibur after syncing to GitHub, run{' '}
+              <code className="font-mono text-[#17261F]">bash deploy/install-excalibur.sh --pull</code> on the server.
             </p>
           </div>
         </div>
@@ -441,11 +616,12 @@ export function AskJeevesPublishPanel({
         <div className="inline-flex flex-wrap gap-1 rounded-md bg-[#EEF2EE] p-1" role="tablist" aria-label="Deploy configuration templates">
           {(
             [
+              ['update', 'Update Excalibur (git pull)'],
               ['config', 'aux.config.json'],
               ['caddy', 'Caddyfile (Auto TLS)'],
               ['nginx', 'Nginx + Certbot'],
               ['systemd', 'systemd Service'],
-              ['build', 'Build & Start CLI'],
+              ['build', 'First Install CLI'],
             ] as const
           ).map(([id, rotulo]) => (
             <button

@@ -40,7 +40,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { GoogleGenAI } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
 import type {
   CandidateProbeResult,
   CatalogBundle,
@@ -2522,6 +2521,8 @@ async function iniciarServidorAux() {
         catalog_total: paqueteCatalogo.entries.length,
         curl_command: resultadoCurl.curlCommand,
         snippets: resultadoCurl.snippets,
+        system_prompt: instruccionSistema,
+        catalog_context: cargaEntradaJson,
       });
       return;
     }
@@ -2577,6 +2578,8 @@ async function iniciarServidorAux() {
       catalog_total: paqueteCatalogo.entries.length,
       curl_command: resultadoCurl.curlCommand,
       snippets: resultadoCurl.snippets,
+      system_prompt: instruccionSistema,
+      catalog_context: cargaEntradaJson,
     });
   });
 
@@ -2721,8 +2724,33 @@ async function iniciarServidorAux() {
     });
   });
 
+  // Respaldo JSON explícito para rutas /api/* inexistentes (jamás devuelve HTML)
+  aplicacion.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Favicon raíz explícito con el búho oficial de 1wise (evita iconos genéricos por 404)
+  aplicacion.get('/favicon.ico', (_req, res) => {
+    const candidatosFavicon = [
+      path.resolve(directorioRaiz, 'dist/favicon.ico'),
+      path.resolve(directorioRaiz, 'public/favicon.ico'),
+      path.resolve(directorioRaiz, 'dist/assets/favicon.png'),
+      path.resolve(directorioRaiz, 'public/assets/favicon.png'),
+    ];
+    for (const archivo of candidatosFavicon) {
+      if (fs.existsSync(archivo)) {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.type(archivo.endsWith('.ico') ? 'image/x-icon' : 'image/png');
+        res.sendFile(archivo);
+        return;
+      }
+    }
+    res.status(404).end();
+  });
+
   // Integración con Vite en desarrollo y estáticos compilados en producción
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const servidorVite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

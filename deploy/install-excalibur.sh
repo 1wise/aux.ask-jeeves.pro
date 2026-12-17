@@ -21,6 +21,11 @@ PORT_NUM="${PORT:-3000}"
 echo "[1/5] Checking workspace at ${APP_DIR}..."
 cd "${APP_DIR}"
 
+if [[ "${1:-}" == "--pull" || "${GIT_PULL:-0}" == "1" ]]; then
+  echo "[1b/5] Pulling latest changes from Git..."
+  git pull --ff-only
+fi
+
 echo "[2/5] Installing dependencies, running tests and TypeScript checks..."
 npm ci
 npm test

@@ -522,10 +522,15 @@ export function CrawlerView({
           }),
         });
 
-        const datos = (await respuesta.json()) as {
-          results?: CatalogSweepItemResult[];
-          error?: string;
-        };
+        const textoRespuesta = await respuesta.text();
+        let datos: { results?: CatalogSweepItemResult[]; error?: string } = {};
+        try {
+          datos = textoRespuesta ? (JSON.parse(textoRespuesta) as typeof datos) : {};
+        } catch {
+          throw new Error(
+            `Crawler API (/api/crawler/catalog-sweep) returned non-JSON HTTP ${respuesta.status}. Ensure the AUX Node server (npm start / node server.ts) is running behind your host.`,
+          );
+        }
 
         if (!respuesta.ok || !datos.results) {
           throw new Error(datos.error || `Catalog sweep returned HTTP ${respuesta.status}.`);
@@ -617,7 +622,15 @@ export function CrawlerView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sourceIds: identificadores, level: gradusActivo }),
       });
-      const datos = (await respuesta.json()) as { results?: CrawlRunResult[]; error?: string };
+      const textoRespuesta = await respuesta.text();
+      let datos: { results?: CrawlRunResult[]; error?: string } = {};
+      try {
+        datos = textoRespuesta ? (JSON.parse(textoRespuesta) as typeof datos) : {};
+      } catch {
+        throw new Error(
+          `Crawler API (/api/crawler/run) returned non-JSON HTTP ${respuesta.status}. Ensure the AUX Node server (npm start / node server.ts) is running.`,
+        );
+      }
       if (!respuesta.ok || !datos.results) {
         throw new Error(datos.error || `Crawler endpoint returned HTTP ${respuesta.status}.`);
       }
@@ -683,7 +696,15 @@ export function CrawlerView({
           slotId: cavumCandidatoId || undefined,
         }),
       });
-      const datos = (await respuesta.json()) as CandidateProbeResult;
+      const textoRespuesta = await respuesta.text();
+      let datos: CandidateProbeResult;
+      try {
+        datos = JSON.parse(textoRespuesta) as CandidateProbeResult;
+      } catch {
+        throw new Error(
+          `Candidate probe API (/api/crawler/probe-candidate) returned non-JSON HTTP ${respuesta.status}. Ensure the AUX Node server is running.`,
+        );
+      }
       setResultadoSonda(datos);
     } catch (error) {
       setResultadoSonda({
@@ -1079,6 +1100,7 @@ export function CrawlerView({
           declaredSlots={bundle.download_slots.length}
           editionMode={editionMode}
           onChangeEditionMode={onChangeEditionMode}
+          onExportCatalog={onExportCatalog}
         />
       )}
 

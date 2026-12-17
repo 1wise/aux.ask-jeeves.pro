@@ -39,10 +39,23 @@ export function RegistryPanel() {
     setError(null);
     try {
       const res = await fetch('/api/registry?limit=200');
+      const texto = await res.text();
       if (!res.ok) {
-        throw new Error(`Unable to load registry (HTTP ${res.status}).`);
+        let mensajeError = `Unable to load registry (HTTP ${res.status}).`;
+        try {
+          const parsedErr = JSON.parse(texto) as { error?: string };
+          if (parsedErr.error) mensajeError = parsedErr.error;
+        } catch {
+          mensajeError = `Registry API (/api/registry) returned HTTP ${res.status}. Ensure the AUX Node server (node server.ts) is running.`;
+        }
+        throw new Error(mensajeError);
       }
-      const datos = (await res.json()) as EstadoTabularium;
+      let datos: EstadoTabularium;
+      try {
+        datos = JSON.parse(texto) as EstadoTabularium;
+      } catch {
+        throw new Error('Registry API (/api/registry) returned non-JSON data. Ensure the AUX Node server is running.');
+      }
       setRegistro(datos);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to fetch AUX registry.');

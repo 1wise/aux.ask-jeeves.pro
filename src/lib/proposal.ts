@@ -47,8 +47,8 @@ import type {
   WeeklyProposalSummary,
   WeeklyProposalUpdateItem,
 } from '../types/aux';
-import { compareVersionStrings } from './crawler';
-import auxConfigJson from '../../aux.config.json';
+import { compareVersionStrings } from './crawler.ts';
+import auxConfigJson from '../../aux.config.json' with { type: 'json' };
 
 /** Límite máximo de entradas aceptadas en una propuesta semanal / JSON rastreado (aux.config.json). */
 export const LIMES_ENTRADAS_PROPUESTA = auxConfigJson.crawler.max_proposal_entries ?? 25_000;
