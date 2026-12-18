@@ -276,6 +276,8 @@ export function AskJeevesAiPanel({
   onApplySuggestedFilter,
   onSaveCookedRecipe,
 }: AskJeevesAiPanelProps) {
+  const [usrLab,setUsrLab]=useState('')
+  const [pwdLab,setPwdLab]=useState('')
   const [catalogoModelos, setCatalogoModelos] = useState<CatalogoModelosRespuesta>(construirCatalogoInicial);
   const [prefsIniciales] = useState<PreferenciasIaGuardadas>(leerPreferenciasIaGuardadas);
   const [profilusActivo, setProfilusActivo] = useState<PerfilModeloAskJeeves>(
@@ -462,7 +464,8 @@ export function AskJeevesAiPanel({
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(profilusActivo==='local'&&usrLab&&pwdLab?
+            {Authorization:'Basic '+btoa(String.fromCharCode(...new TextEncoder().encode(usrLab+':'+pwdLab)))}:{}) },
         body: JSON.stringify({
           query: limpio,
           mode: modoObjetivo,
@@ -738,6 +741,12 @@ export function AskJeevesAiPanel({
         {/* Perfil 1: 6 modelos embebidos alojados por 1wise · Excalibur */}
         {profilusActivo === 'local' ? (
           <div className="space-y-4">
+            <fieldset className="flex flex-wrap items-center gap-2 text-sm">
+              <legend className="mb-2 font-semibold">Acceso a aux.ask-jeeves.pro · solo en memoria</legend>
+              <input aria-label="Usuario de Jeeves" placeholder="Usuario" value={usrLab} onChange={e=>setUsrLab(e.target.value)} maxLength={128} autoComplete="off" className="rounded border border-[#c6d1c8] px-3 py-2"/>
+              <input aria-label="Contraseña de Jeeves" type="password" placeholder="Contraseña" value={pwdLab} onChange={e=>setPwdLab(e.target.value)} maxLength={512} autoComplete="off" className="rounded border border-[#c6d1c8] px-3 py-2"/>
+              <button type="button" onClick={()=>{setUsrLab('');setPwdLab('')}} className="underline">Borrar acceso</button>
+            </fieldset>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <label className="block min-w-[260px] flex-1 max-w-md text-[11px] font-medium text-[#53645B]">
                 1wise Embedded Model (Excalibur)
@@ -807,11 +816,11 @@ export function AskJeevesAiPanel({
                   {catalogoModelos.context_window_tokens.toLocaleString('en-US')} token window).{' '}
                   {modeloLocalActivo.ram_gb && modeloLocalActivo.disk_gb
                     ? `Est. ${modeloLocalActivo.ram_gb.join('–')} GB RAM · ${modeloLocalActivo.disk_gb} GB disk · ${modeloLocalActivo.license || 'declared'}.`
-                    : 'Declared operational by Excalibur administrator (2026-12-14).'}
+                    : 'La disponibilidad se comprueba en cada consulta.'}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[#53645B]">
                   <span>
-                    Gateway: <span className="text-[#17261F]">{catalogoModelos.local_gateway.url}</span>
+                    API del crawler · <span className="text-[#17261F]">{catalogoModelos.local_gateway.url}</span>
                   </span>
                   <span>
                     SHA-256:{' '}
@@ -835,11 +844,11 @@ export function AskJeevesAiPanel({
 
               <div className="flex flex-col justify-between gap-2 border-t border-[#E4EAE5] pt-3 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
                 <label className="block text-[11px] font-medium text-[#53645B]">
-                  Max Output Tokens ({catalogoModelos.min_output_tokens}–{catalogoModelos.max_output_tokens_cap})
+                  Salida local ({catalogoModelos.min_output_tokens}–2048 tokens)
                   <input
                     type="number"
                     min={catalogoModelos.min_output_tokens}
-                    max={catalogoModelos.max_output_tokens_cap}
+                    max={2048}
                     value={maxSalidaTokens}
                     onChange={(e) =>
                       setMaxSalidaTokens(Number(e.target.value) || catalogoModelos.default_max_output_tokens)
@@ -848,8 +857,7 @@ export function AskJeevesAiPanel({
                   />
                 </label>
                 <p className="text-[11px] text-[#53645B]">
-                  Server env: <code className="font-mono text-[#17261F]">{catalogoModelos.local_gateway.env_var}</code>{' '}
-                  · {catalogoModelos.local_gateway.token_configured ? 'Token set' : 'Public / optional token'}
+                  El servidor identifica el modelo mediante /v1/models antes de enviar la consulta.
                 </p>
               </div>
             </div>
@@ -1800,7 +1808,7 @@ export function AskJeevesAiPanel({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block font-medium text-[#17261F]">
-                  Max Output Tokens ({catalogoModelos.min_output_tokens}–{catalogoModelos.max_output_tokens_cap})
+                  Salida local ({catalogoModelos.min_output_tokens}–2048 tokens)
                   <input
                     type="number"
                     min={catalogoModelos.min_output_tokens}

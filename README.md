@@ -39,6 +39,10 @@ node --import tsx scripts/integrate.mjs "$dir/base.json" "$dir/avatar.json" "$di
 cmp "$dir/resultado.json" src/data/catalog.json
 ```
 
+## Inferencia en Excalibur
+
+El panel principal y la consola rápida envían las consultas al servidor del crawler. La selección por nombre sustituye la antigua ruta de Jeeves. La [guía de conexión](EXCALIBUR.md) explica las credenciales, la prueba de cada motor y el diagnóstico de errores.
+
 ## 1. Configuración Maestra Documentada (`aux.config.json`)
 
 Todos los parámetros operativos de servidor, rastreador, motores AI, seguridad, almacenamiento local y despliegue están centralizados y comentados en [`aux.config.json`](./aux.config.json) (sin secretos). También puede consultarse en vivo en modo solo lectura a través de `GET /api/config`.
@@ -68,7 +72,8 @@ Variables soportadas:
 
 - `PORT`: puerto HTTP del servidor Express (por defecto toma `server.default_port` de `aux.config.json`, `3000`).
 - `PUBLIC_CRAWLER_ORIGIN`: origen HTTPS público (por defecto `https://aux.ask-jeeves.pro`).
-- `ASK_JEEVES_GATEWAY_URL` admite únicamente la ruta HTTPS de Jeeves. El acceso local usa Basic por petición mediante Nginx. El token Bearer anterior queda sin uso.
+- `AUX_LLM_PORTS` limita los puertos de los motores locales a una lista de 9070 a 9079. El servidor consulta `/v1/models` en la dirección privada indicada en la guía de Excalibur.
+- `AUX_LLM_API_KEY` es opcional para los motores que exigen Bearer. La identificación de operadores usa Basic y queda separada de la clave del motor.
 - `GEMINI_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `DASHSCOPE_API_KEY`: claves de servidor (perfil **Origin API / Insert Coin**); nunca se exponen en el navegador.
 
 ---

@@ -85,7 +85,7 @@ npm run sweep -- --input runs/semana-01/catalog.json --level 3 --out runs/semana
 
 ## Ask Jeeves
 
-La integración local usa `POST https://ask-jeeves.pro/api/jeeves/consultar`, autenticación Basic y la cabecera `X-Jeeves: 1`. La consola ofrece la prueba del modelo y un cURL reproducible. Los campos de acceso se conservan en memoria. En una instancia privada alojada, las credenciales del laboratorio pasan por el servidor del sitio privado. Se envían al destino fijo con redirecciones desactivadas. No incluir contraseñas en consultas, archivos o informes.
+El servidor de Excalibur consulta `/v1/models` y envía una única petición a `/v1/chat/completions` para el modelo solicitado. Las dos consolas comparten esta ruta. El sitio privado necesita acceso HTTPS al servidor del crawler ya actualizado. La [guía de conexión](EXCALIBUR.md) explica cómo aislar un error de autenticación, selección o inferencia.
 
 Los proveedores externos son opcionales. En Sites se usa el cURL del cliente con la clave propia. La distribución Node admite la configuración de claves en el servidor. Los problemas HTTP 401 y 403 requieren revisar el acceso. El 429 indica capacidad ocupada y el 502 o 504 requiere comprobar la pasarela y el servicio. El ejecutor de lotes funciona independientemente de la disponibilidad de Jeeves.
 

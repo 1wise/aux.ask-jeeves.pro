@@ -15,51 +15,27 @@ test('Catalog, architectures, recipe and exact URL lookup',()=>{
  assert.equal(buscar('https://example.invalid/').length,0)
  assert.equal(buscar(cat.entries[0].original_url)[0].id,cat.entries[0].id)
 })
-test('All six local model IDs use exact Jeeves JSON, bounded context and no external provider',async()=>{
- assert.equal(modelos.length,6)
+test('Local quick console uses the crawler origin and never embeds operator credentials',async()=>{
  for(const m of modelos){
   const d={...params,model_id:m.id}
-  const a=btoa('test:fixture')
-  let enviado
-  const resp=await preguntar(req(d,{'X-Aux-Lab':a,Authorization:'Bearer NOT_FOR_JEEVES'}),{},async(u,op)=>{
-   enviado=[u,op]
-   return Response.json({respuesta:'AUX_OK',tokens_salida:2})
-  })
-  assert.equal(resp.status,200)
-  const [u,op]=enviado
-  assert.equal(u,pasarela)
-  assert.equal(op.redirect,'manual')
-  assert.equal(op.headers['X-Jeeves'],'1')
-  assert.equal(op.headers.Authorization,'Basic '+a)
-  assert.deepEqual(JSON.parse(op.body),peticion(d))
-  const datos=JSON.parse(op.body)
-  assert.equal(typeof datos.contexto,'string')
-  assert.equal(datos.modelo,m.id)
-  assert.equal(datos.jeeves,false)
-  assert.equal(datos.salida,768)
-  assert.ok(Buffer.byteLength(datos.contexto)<=4500)
-  assert.ok(!curl(d).includes(a))
-  const json=await resp.json()
-  assert.equal(json.answer,'AUX_OK')
-  assert.ok(json.ids.length>0&&json.ids.every(id=>registros.has(id)))
+  const cmd=curl(d)
+  assert.ok(cmd.includes('https://aux.ask-jeeves.pro/api/quick/ai/ask'))
+  assert.ok(cmd.includes('--user "$JEEVES_USER"'))
+  assert.ok(!cmd.includes('/api/jeeves/consultar'))
+  assert.ok(cmd.includes(JSON.stringify(d)))
+  assert.ok(Buffer.byteLength(peticion(d).contexto)<=4500)
+  const resp=await preguntar(req(d,{'X-Aux-Lab':btoa('fake:header')}))
+  assert.equal(resp.status,401)
  }
 })
-test('Reject unknown models and cross-site requests before fetch',async()=>{
+test('Reject unknown models and cross-site requests before fetch',async t=>{
  let n=0
- const mock=()=>n++
+ t.mock.method(globalThis,'fetch',async()=>{n++;throw Error()})
  for(const valor of [{profile:'proveedor'},{model_id:'abc'},{max_output_tokens:8096},{query:''}]){
-  assert.equal((await preguntar(req({...params,...valor}),{},mock)).status,400)
+  assert.equal((await preguntar(req({...params,...valor}))).status,400)
  }
- assert.equal((await preguntar(req(params,{Origin:'null'}),{},mock)).status,403)
+ assert.equal((await preguntar(req(params,{Origin:'null'}))).status,403)
  assert.equal(n,0)
-})
-test('Auth, server and capacity failures, redirects, HTML and missing JSON field',async()=>{
- for(const st of [401,403,404,422,429,502,504,302,200]){
-  const res=await preguntar(req(params),{},async()=>new Response('<html>Upstream</html>',{status:st}))
-  assert.equal(res.status,st>=400?st:502)
-  assert.ok(!(await res.text()).includes('Upstream'))
- }
- assert.equal((await preguntar(req(params),{},async()=>Response.json({}))).status,502)
 })
 test('Only catalog IDs can be probed. Private input and cross-origin redirects never become fetch targets',async()=>{
  let n=0

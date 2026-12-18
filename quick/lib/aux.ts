@@ -8,7 +8,7 @@ export type Recurso = (typeof cat.entries)[number]
 export type Modo = 'crawler-url'|'recommend'|'ipxe-cookmaster'
 export type Consulta = {query:string, mode:Modo, model_id:string, architecture:string, max_output_tokens:number, profile:'local', test?:boolean}
 export type Sonda = {id:string, estado:number, ms:number, hora:string, nota:string, variantes:string[], suma:string, tam:number}
-export const pasarela='https://ask-jeeves.pro/api/jeeves/consultar'
+export const pasarela='https://aux.ask-jeeves.pro/api/quick/ai/ask'
 export const repo='https://github.com/1wise/aux.ask-jeeves.pro'
 export const arqs=[...new Set(cat.entries.map(e=>e.architecture))].sort()
 export const familias=[...new Set(cat.entries.map(e=>e.family))].sort()
@@ -92,8 +92,8 @@ const citar=(s:string)=>"'"+s.replaceAll("'","'\\''")+"'"
 export function curl(c:Consulta){
   return ['curl --silent --show-error --fail-with-body --max-time 730 \\',
     '  --user "$JEEVES_USER" \\',
-    "  -H 'Content-Type: application/json' -H 'X-Jeeves: 1' \\",
-    '  --data-binary '+citar(JSON.stringify(peticion(c)))+' \\',
+    "  -H 'Content-Type: application/json' \\",
+    '  --data-binary '+citar(JSON.stringify(c))+' \\',
     '  '+citar(pasarela)].join('\n')
 }
 export function tamano(bytes:number){

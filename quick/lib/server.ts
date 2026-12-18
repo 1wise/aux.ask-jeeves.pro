@@ -1,5 +1,6 @@
 // Timestamp: 2026-12-18 | Version: 2.0.0 | Author & Credits: https://www.alawise.es/1-s
-import {arqs,modelos,pasarela,peticion,registros,fuentes,type Consulta,type Recurso,type Sonda} from './aux.ts'
+import {arqs,modelos,peticion,registros,fuentes,type Consulta,type Recurso,type Sonda} from './aux.ts'
+import {autorizar, motores, FalloLocal} from '../../src/server/excalibur.ts'
 export function salida(cuerpo:unknown,status=200){
   return Response.json(cuerpo,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
 }
@@ -33,20 +34,7 @@ export async function entrada(req:Request,limit=16000){
   return fallo('Petición vacía, demasiado grande o JSON incorrecto.')
 }
 
-const causa:Record<number,string>={
-  400:'Jeeves ha rechazado los datos. Revisa el modelo y el formato de la pregunta.',
-  401:'El laboratorio requiere autenticación Basic. Abre Conexión y revisa el usuario y la contraseña.',
-  403:'El laboratorio ha denegado el acceso. Revisa el permiso de Nginx y la cabecera X-Jeeves.',
-  404:'No se encontró /api/jeeves/consultar en ask-jeeves.pro. Revisa la ruta de Nginx.',
-  405:'El servidor no permite POST en la ruta de Jeeves.',
-  413:'La petición es demasiado grande. Acorta la consulta.',
-  422:'Jeeves no pudo generar una respuesta. Revisa la ventana y el límite de salida.',
-  429:'Excalibur está ocupado. Solo admite una generación a la vez. Espera a que termine.',
-  502:'La pasarela no pudo contactar con el motor de Excalibur.',
-  503:'El laboratorio no está disponible en este momento.',
-  504:'Se agotó la espera de la pasarela. El motor podría seguir trabajando.'
-}
-export async function preguntar(req:Request,entorno:{JEEVES_USER?:string,JEEVES_PASSWORD?:string}={},red:typeof fetch=fetch){
+export async function preguntar(req:Request){
   const d=await entrada(req)
   if(d instanceof Response)return d
   if(d.profile!=='local'||!modelos.some(m=>m.id===d.model_id))return fallo('El modelo local no figura en Excalibur.')
@@ -55,32 +43,16 @@ export async function preguntar(req:Request,entorno:{JEEVES_USER?:string,JEEVES_
   if(typeof d.test!=='boolean'&&d.test!==undefined)return fallo('Prueba incorrecta.')
   if(!Number.isInteger(d.max_output_tokens)||d.max_output_tokens<64||d.max_output_tokens>2048)return fallo('Salida permitida de 64 a 2.048 tokens.')
   const datos=peticion(d as Consulta)
-  const cab:Record<string,string>={'Content-Type':'application/json','X-Jeeves':'1'}
-  // Never reuse a Site session, cookies or inbound Authorization headers at the lab.
-  const bas=req.headers.get('x-aux-lab')
-  if(bas){
-    if(!/^[a-zA-Z0-9+/]{4,2048}={0,2}$/.test(bas))return fallo('Credenciales de laboratorio no válidas.')
-    cab.Authorization='Basic '+bas
-  }else if(entorno.JEEVES_USER&&entorno.JEEVES_PASSWORD){
-    cab.Authorization='Basic '+btoa(String.fromCharCode(...new TextEncoder().encode(entorno.JEEVES_USER+':'+entorno.JEEVES_PASSWORD)))
-  }
   const ini=Date.now()
-  const fin=AbortSignal.timeout(d.test?90000:720000)
   try{
-    const resp=await red(pasarela,{method:'POST',headers:cab,body:JSON.stringify(datos),redirect:'manual',signal:typeof AbortSignal.any==='function'&&req.signal?AbortSignal.any([fin,req.signal]):fin})
-    if(resp.status>=300&&resp.status<400)return fallo('Jeeves devolvió una redirección. Por seguridad, las credenciales no se reenvían.',502)
-    if(!resp.ok)return fallo(causa[resp.status]||'La pasarela de Jeeves devolvió HTTP '+resp.status+'.',resp.status)
-    let val
-    try{val=JSON.parse(await acotado(resp,256*1024))}catch{if(fin.aborted)throw Error();return fallo('Jeeves devolvió contenido que no es JSON válido o supera el límite. Revisa el proxy.',502)}
-    if(typeof val.respuesta!=='string'||!val.respuesta.trim())return fallo('Falta el campo «respuesta» en el JSON de Jeeves.',502)
-    // The model may produce plain text. Only return links derived from the server catalog.
-    return salida({answer:val.respuesta.trim(),model:datos.modelo,ms:Date.now()-ini,
+    await autorizar(req.headers.get('authorization')||'')
+    const fin=AbortSignal.timeout(d.test?90000:710000)
+    const val=await motores.consultar(datos,AbortSignal.any([fin,req.signal]))
+    return salida({answer:val.respuesta,model:datos.modelo,ms:Date.now()-ini,
       ids:datos.contexto?JSON.parse(datos.contexto).recursos.map((r:{id:string})=>r.id):[],
-      tokens_entrada:Number(val.tokens_entrada)||0,tokens_salida:Number(val.tokens_salida)||0,
-      parcial:val.parcial===true,ventana:Number(val.ventana)||0})
-  }catch{
-    if(fin.aborted)return fallo(causa[504],504)
-    return fallo('No se ha podido abrir la conexión HTTPS con ask-jeeves.pro. Comprueba DNS, TLS y la disponibilidad del laboratorio.',502)
+      tokens_entrada:val.tokens_entrada,tokens_salida:val.tokens_salida,parcial:val.parcial})
+  }catch(e){
+    return e instanceof FalloLocal ? fallo(e.message,e.status) : fallo('No se pudo completar la consulta local.',502)
   }
 }
 
@@ -90,7 +62,7 @@ for(const r of registros.values()){
   for(const url of [r.original_url,r.checksum_source,r.source_index])if(url.startsWith('https://'))publicos.add(url)
 }
 for(const f of fuentes)publicos.add(f.url)
-const agente='AUX-AskJeeves/8.1 (+https://aux.1-s.es)'
+const agente='Ask-Jeeves-Crawler/2.0.0 (+https://aux.ask-jeeves.pro)'
 async function abrir(url:string,metodo:'GET'|'HEAD',signal:AbortSignal,red:typeof fetch,rango=false){
   let dest=new URL(url)
   if(!publicos.has(url)||dest.protocol!=='https:'||dest.port||dest.username||dest.password)throw Error('target')

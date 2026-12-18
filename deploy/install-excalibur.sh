@@ -55,12 +55,23 @@ else
 fi
 sudo -v
 rel="$(sudo mktemp -d "/opt/aux-ask-jeeves-v$version.XXXXXXXX")"
-sudo cp -R --no-preserve=ownership dist public src quick node_modules aux.config.json package.json server.ts "$rel/"
+sudo cp -R --no-preserve=ownership dist public src quick scripts node_modules aux.config.json package.json server.ts "$rel/"
 sudo chmod 0755 "$rel"
 sudo chmod -R a+rX "$rel"
 if command -v restorecon >/dev/null; then sudo restorecon -R "$rel"; fi
 # Keep the existing /opt/aux-ask-jeeves/.env in place and the registry outside the release.
 sed "s|^WorkingDirectory=.*|WorkingDirectory=$rel|" "deploy/$unit" > "$unit"
+# Fail before switching the existing service if neither auth method works.
+# With dedicated environment credentials there is no need to load htpasswd.
+if sudo test -s /opt/aux-ask-jeeves/.env &&
+    sudo grep -Eq '^AUX_LLM_USER=.+' /opt/aux-ask-jeeves/.env &&
+    sudo grep -Eq '^AUX_LLM_PASSWORD=.+' /opt/aux-ask-jeeves/.env; then
+    sed -i '/^LoadCredential=jeeves.htpasswd:/d' "$unit"
+elif ! sudo test -s /etc/nginx/jeeves.htpasswd || [[ ! -x /usr/bin/htpasswd ]]; then
+    echo 'Missing /etc/nginx/jeeves.htpasswd or /usr/bin/htpasswd (Fedora httpd-tools).' >&2
+    echo 'Configure laboratory authentication before enabling direct inference.' >&2
+    exit 1
+fi
 old=no
 if sudo test -f "$dest"; then
     sudo cp -p "$dest" "$rel/previous.unit"
@@ -96,6 +107,7 @@ const cat = json('src/data/catalog.json')
 for(const file of ['health.json','manifest.json']){
     const data=json(file)
     assert.equal(data.version,json('package.json').version)
+    assert.equal(data.local_inference,'openai-v1')
     assert.equal(data.catalog_version,cat.version)
     assert.equal(data.domain,'aux.ask-jeeves.pro')
 }

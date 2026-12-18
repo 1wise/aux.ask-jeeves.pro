@@ -81,7 +81,7 @@ export default function Inicio(){
     req.current=ctl;esperar(label);aviso('')
     if(prueba){errorLab('');estadoLab('')}else mostrar(undefined)
     const cab:Record<string,string>={'Content-Type':'application/json'}
-    if(auth?.usr&&auth.clave)cab['X-Aux-Lab']=btoa(String.fromCharCode(...new TextEncoder().encode(auth.usr+':'+auth.clave)))
+    if(auth?.usr&&auth.clave)cab.Authorization='Basic '+btoa(String.fromCharCode(...new TextEncoder().encode(auth.usr+':'+auth.clave)))
     const temporizador=setTimeout(()=>ctl.abort(),auth?(prueba?100000:735000):22000)
     const info={hora:hora(),titulo:label,consulta:query.trim(),modo}
     try{

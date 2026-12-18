@@ -708,11 +708,11 @@ export function construirComandoCurlCliente(opciones: {
       2,
     );
     const curlCommand = [
-      `curl -sS -X POST '${endpointUrl}' \\`,
+      `curl -sS --fail-with-body --max-time 730 --user "$JEEVES_USER" -X POST '${endpointUrl}' \\`,
       `  -H 'Content-Type: application/json' \\`,
       `  --data-raw '${escaparComillaSimplePosix(cuerpoLocal)}'`,
     ].join('\n');
-    return { endpointUrl, envVar: 'NONE (1wise Excalibur)', curlCommand };
+    return { endpointUrl, envVar: 'JEEVES_USER', curlCommand };
   }
 
   const prov = opciones.provider;
@@ -865,7 +865,10 @@ export function construirSnippetsCliente(opciones: {
     };
     cabecerasHtml = [`'Content-Type': 'application/json'`];
     cabecerasPhp = [`'Content-Type: application/json'`];
-    cabecerasJava = [`.header("Content-Type", "application/json")`];
+    cabecerasJava = [
+      `.header("Content-Type", "application/json")`,
+      `.header("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString((usr + ":" + clave).getBytes(java.nio.charset.StandardCharsets.UTF_8)))`,
+    ];
   } else if (prov.protocol === 'anthropic-messages') {
     cuerpoObjeto = {
       model: opciones.model,
@@ -998,6 +1001,9 @@ export function construirSnippetsCliente(opciones: {
     `      if (protocol === 'excalibur-local' && promptText) payload.query = promptText;`,
     `      status.textContent = 'Running...';`,
     `      try {`,
+    ...(esLocal ? [
+      `        if (location.origin !== new URL('${endpointUrl}').origin) throw Error('Abre este HTML desde el mismo origen HTTPS del crawler. Para terminal, usa cURL.');`,
+    ] : []),
     `        const res = await fetch('${endpointUrl}', {`,
     `          method: 'POST',`,
     `          headers: {`,
@@ -1046,7 +1052,7 @@ export function construirSnippetsCliente(opciones: {
   const snippetPhp = [
     `<?php`,
     `// Ask-Jeeves Crawler v${PHAROS_ASK_JEEVES.version} — Cliente PHP cURL (${etiquetaProveedor} · ${opciones.model})`,
-    `// Pon tu clave aquí o defínela como variable de entorno ${envVar} en tu servidor PHP:`,
+    esLocal ? `// Set JEEVES_USER and JEEVES_PASSWORD in the PHP service environment.` : `// Set ${envVar} in the PHP service environment.`,
     ...(esLocal ? [] : [`$apiKey = getenv('${envVar}') ?: 'INSERT API KEY';`]),
     `$payload = <<<'JSON'`,
     cuerpoJson,
@@ -1057,7 +1063,11 @@ export function construirSnippetsCliente(opciones: {
     `  curl_setopt_array($ch, [`,
     `    CURLOPT_POST => true,`,
     `    CURLOPT_RETURNTRANSFER => true,`,
-    `    CURLOPT_TIMEOUT => 45,`,
+    `    CURLOPT_TIMEOUT => ${esLocal ? 730 : 45},`,
+    ...(esLocal ? [
+      `    CURLOPT_HTTPAUTH => CURLAUTH_BASIC,`,
+      `    CURLOPT_USERPWD => getenv('JEEVES_USER') . ':' . getenv('JEEVES_PASSWORD'),`,
+    ] : []),
     `    CURLOPT_HTTPHEADER => [`,
     ...cabecerasPhp.map((h) => `      ${h},`),
     `    ],`,
@@ -1139,7 +1149,10 @@ export function construirSnippetsCliente(opciones: {
     `import java.net.http.*;`,
     ``,
     ...(esLocal
-      ? []
+      ? [
+          `String usr = java.util.Objects.requireNonNull(System.getenv("JEEVES_USER"));`,
+          `String clave = java.util.Objects.requireNonNull(System.getenv("JEEVES_PASSWORD"));`,
+        ]
       : [
           `String apiKey = System.getenv("${envVar}");`,
           `if (apiKey == null || apiKey.isBlank()) apiKey = "INSERT API KEY";`,

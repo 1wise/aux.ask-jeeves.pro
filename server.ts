@@ -34,6 +34,7 @@
  */
 
 import 'dotenv/config';
+import {autorizar, motores, FalloLocal} from './src/server/excalibur.ts';
 import {barrer,preguntar} from './quick/lib/server.ts';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
@@ -338,7 +339,7 @@ function construirRespuestaCatalogoModelos() {
     local_gateway: {
       url: mc.local_gateway_url,
       env_var: mc.local_gateway_env_var,
-      token_configured: false,
+      token_configured: Boolean(process.env.AUX_LLM_API_KEY),
       auth_scheme: 'Basic',
     },
     local_models: mc.local_models,
@@ -1379,6 +1380,7 @@ async function iniciarServidorAux() {
       service: PHAROS_ASK_JEEVES.identificadorServicio,
       product: PHAROS_ASK_JEEVES.nombreProducto,
       project_number: PHAROS_ASK_JEEVES.rangoRastreador,
+      local_inference: 'openai-v1',
       domain: PHAROS_ASK_JEEVES.dominio,
       version: PHAROS_ASK_JEEVES.version,
       crawler_version: PHAROS_ASK_JEEVES.version,
@@ -1409,6 +1411,7 @@ async function iniciarServidorAux() {
       service: PHAROS_ASK_JEEVES.identificadorServicio,
       product: PHAROS_ASK_JEEVES.nombreProducto,
       project_number: PHAROS_ASK_JEEVES.rangoRastreador,
+      local_inference: 'openai-v1',
       tagline: PHAROS_ASK_JEEVES.lemaProducto,
       domain: PHAROS_ASK_JEEVES.dominio,
       origin: ORIGEN_PUBLICO_CRAWLER,
@@ -2089,22 +2092,9 @@ async function iniciarServidorAux() {
           res.status(400).json({ error: 'Identificador local desconocido.' });
           return;
         }
-        // Never forward the caller's lab credentials to a configurable or redirected host.
-        const destino = (process.env[mc.local_gateway_env_var]?.trim() || mc.local_gateway_url).trim();
-        if (destino !== 'https://ask-jeeves.pro/api/jeeves/consultar') {
-          res.status(503).json({ error: 'Revisa ASK_JEEVES_GATEWAY_URL. El laboratorio necesita la ruta HTTPS de Jeeves.' });
-          return;
-        }
-        const autor = req.get('Authorization') || '';
         res.set('Cache-Control', 'private, no-store');
-        if (!/^Basic [A-Za-z0-9+/]{4,2048}={0,2}$/i.test(autor)) {
-          res.set('WWW-Authenticate', 'Basic realm="Ask Jeeves PRO", charset="UTF-8"');
-          res.status(401).json({ error: 'Acceso Basic del laboratorio necesario.' });
-          return;
-        }
-        await custosVerificarDnsPublico('ask-jeeves.pro');
-        // The local gateway caps its context at 8,096 tokens and tokenizes the full template.
-        // Reserve space for the question and answer. Never send the entire candidate pool.
+        // Authenticate the operator locally. The private model receives only the service key.
+        await autorizar(req.get('Authorization') || '');
         const breves = resumenCandidatos.slice(0, 8);
         const bases = recetasReferencia.filter((r) => r.commands.length < 1400).slice(0, 3);
         const material = () => JSON.stringify({ candidates: breves, reference_ipxe_recipes: bases });
@@ -2112,66 +2102,14 @@ async function iniciarServidorAux() {
           if (breves.length > 2 || !bases.length) breves.pop();
           else bases.pop();
         }
-        const controlador = new AbortController();
-        const temporizador = setTimeout(() => controlador.abort(), 720000);
-        let respExcalibur: Response;
-        let datosExcalibur: { respuesta?: string; error?: string } = {};
-        try {
-          respExcalibur = await fetch(destino, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Jeeves': '1',
-              'User-Agent': AGENTE_USUARIO_AUX,
-              Authorization: autor,
-            },
-            redirect: 'error',
-            signal: controlador.signal,
-            body: JSON.stringify({
-              modelo: modeloLocal.id,
-              pregunta: `${instruccionSistema}\n\nUser request (${modoActivo}): ${consulta}`,
-              contexto: material(),
-              cronista: false,
-              jeeves: false,
-              salida: Math.min(maxSalidaTokens, 2048),
-              hilo: [],
-            }),
-          });
-          if (respExcalibur.status === 401) {
-            res.set('WWW-Authenticate', 'Basic realm="Ask Jeeves PRO", charset="UTF-8"');
-          }
-          const txt = await respExcalibur.text();
-          if (txt.length < 262144) {
-            try {
-              const obj = JSON.parse(txt);
-              if (obj && typeof obj.respuesta === 'string') datosExcalibur.respuesta = obj.respuesta.trim();
-              if (obj && typeof obj.error === 'string') datosExcalibur.error = obj.error.slice(0, 260);
-            } catch {
-              // Nginx may return HTML on authentication or proxy errors.
-            }
-          }
-        } catch {
-          res.status(controlador.signal.aborted ? 504 : 502).json({
-            error: controlador.signal.aborted ? 'Jeeves ha agotado la espera.' : 'No se pudo conectar con Jeeves por HTTPS.',
-          });
-          return;
-        } finally {
-          clearTimeout(temporizador);
-        }
-
-        if (!respExcalibur.ok || !datosExcalibur.respuesta) {
-          const detalle =
-            datosExcalibur.error ||
-            (respExcalibur.status === 401 || respExcalibur.status === 403
-              ? 'Revisa el acceso Basic al laboratorio Ask Jeeves PRO.'
-              : respExcalibur.status === 429
-                ? '1wise · Excalibur is currently busy. Please retry shortly.'
-                : `Jeeves devolvió HTTP ${respExcalibur.status} sin el campo respuesta válido.`);
-          res.status(respExcalibur.status >= 400 ? respExcalibur.status : 502).json({
-            error: detalle,
-          });
-          return;
-        }
+        const datosExcalibur = await motores.consultar({
+          modelo: modeloLocal.id,
+          pregunta: instruccionSistema + '\n\nUser request (' + modoActivo + '): ' + consulta,
+          contexto: material(),
+          salida: maxSalidaTokens,
+          temperatura: temperaturaActiva,
+          topP: topPActivo,
+        });
 
         const jsonExtraido = extraerJsonDeTextoIa(datosExcalibur.respuesta);
         const saneado = sanearRecomendacionesIa(
@@ -2373,6 +2311,11 @@ async function iniciarServidorAux() {
         ...saneado,
       });
     } catch (errorIa) {
+      if (errorIa instanceof FalloLocal) {
+        if (errorIa.status === 401) res.set('WWW-Authenticate', 'Basic realm="Ask Jeeves PRO", charset="UTF-8"');
+        res.status(errorIa.status).json({error:errorIa.message});
+        return;
+      }
       const cuerpoError =
         errorIa && typeof errorIa === 'object' && 'body' in errorIa
           ? String((errorIa as { body?: unknown }).body || '')
@@ -2806,10 +2749,11 @@ async function iniciarServidorAux() {
           res.status(403).json({error:'Se requiere una petición JSON del mismo sitio.'});return
         }
         const headers=new Headers({'Content-Type':'application/json'})
-        const lab=req.get('x-aux-lab')
-        if(lab)headers.set('x-aux-lab',lab)
+        const lab=req.get('authorization')
+        if(lab && fn===preguntar)headers.set('authorization',lab)
         const q=new Request(ORIGEN_PUBLICO_CRAWLER+path,{method:'POST',headers,body:JSON.stringify(req.body)})
         const r=await fn(q)
+        if(r.status===401)res.set('WWW-Authenticate','Basic realm="Ask Jeeves PRO", charset="UTF-8"')
         res.set('Cache-Control','private, no-store').status(r.status).json(await r.json())
       }catch{
         res.status(502).json({error:'No se pudo procesar la consulta.'})

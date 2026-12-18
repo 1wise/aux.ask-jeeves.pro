@@ -21,6 +21,7 @@ Environment=AUX_BIND_HOST=127.0.0.1
 Environment=PORT=3000
 Environment=PUBLIC_CRAWLER_ORIGIN=https://aux.ask-jeeves.pro
 DynamicUser=yes
+LoadCredential=jeeves.htpasswd:/etc/nginx/jeeves.htpasswd
 StateDirectory=aux-ask-jeeves
 Environment=AUX_STATE_DIR=/var/lib/aux-ask-jeeves
 ExecStart=/usr/bin/node --import tsx server.ts

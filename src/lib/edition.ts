@@ -68,7 +68,7 @@ server {
   ssl_certificate     ${deploy.nginx_ssl_cert_path};
   ssl_certificate_key ${deploy.nginx_ssl_key_path};
 
-  # Protect the web form on this host. The original Basic header is verified again at Jeeves.
+  # Protect the web form on this host. The crawler also authenticates the request before contacting a model.
   location ~ ^/api/(quick/)?ai/ask$ {
     auth_basic "Ask Jeeves PRO";
     auth_basic_user_file /etc/nginx/jeeves.htpasswd;
@@ -108,6 +108,7 @@ Environment=AUX_BIND_HOST=127.0.0.1
 Environment=PORT=${puerto}
 Environment=PUBLIC_CRAWLER_ORIGIN=${origen}
 DynamicUser=yes
+LoadCredential=jeeves.htpasswd:/etc/nginx/jeeves.htpasswd
 StateDirectory=aux-ask-jeeves
 Environment=AUX_STATE_DIR=/var/lib/aux-ask-jeeves
 ExecStart=/usr/bin/node --import tsx server.ts
