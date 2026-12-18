@@ -49,8 +49,8 @@ export async function preguntar(req:Request){
     const fin=AbortSignal.timeout(d.test?90000:710000)
     const val=await motores.consultar(datos,AbortSignal.any([fin,req.signal]))
     return salida({answer:val.respuesta,model:datos.modelo,ms:Date.now()-ini,
-      ids:datos.contexto?JSON.parse(datos.contexto).recursos.map((r:{id:string})=>r.id):[],
-      tokens_entrada:val.tokens_entrada,tokens_salida:val.tokens_salida,parcial:val.parcial})
+      ids:val.contexto?JSON.parse(val.contexto).recursos.map((r:{id:string})=>r.id):[],
+      tokens_entrada:val.tokens_entrada,tokens_salida:val.tokens_salida,parcial:val.parcial,ventana:val.ventana,limite_salida:val.limite_salida})
   }catch(e){
     return e instanceof FalloLocal ? fallo(e.message,e.status) : fallo('No se pudo completar la consulta local.',502)
   }

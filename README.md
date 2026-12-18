@@ -72,7 +72,7 @@ Variables soportadas:
 
 - `PORT`: puerto HTTP del servidor Express (por defecto toma `server.default_port` de `aux.config.json`, `3000`).
 - `PUBLIC_CRAWLER_ORIGIN`: origen HTTPS público (por defecto `https://aux.ask-jeeves.pro`).
-- `AUX_LLM_PORTS` limita los puertos de los motores locales a una lista de 9070 a 9079. El servidor consulta `/v1/models` en la dirección privada indicada en la guía de Excalibur.
+- Excalibur usa los puertos fijos 17001–17006 en `127.0.10.1`. El servidor valida el identificador anunciado en `/v1/models` del puerto elegido. Se ignoran los ajustes anteriores de puerto.
 - `AUX_LLM_API_KEY` es opcional para los motores que exigen Bearer. La identificación de operadores usa Basic y queda separada de la clave del motor.
 - `GEMINI_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `DASHSCOPE_API_KEY`: claves de servidor (perfil **Origin API / Insert Coin**); nunca se exponen en el navegador.
 
@@ -114,19 +114,19 @@ npm run dev     # Servidor Express + Vite en http://localhost:3000
 
 El servidor requiere Node.js 24, npm, Git, curl y systemd. La unidad utiliza `/usr/bin/node` y lee el entorno existente en `/opt/aux-ask-jeeves/.env`. El servidor escucha en `127.0.0.1:3000`. Comprobar que el puerto corresponde a este servicio. Revisar los ajustes de puerto y cualquier personalización de la unidad antes de actualizar.
 
-Para una copia Git existente en la ruta estándar, usar una cuenta de despliegue con acceso a sudo.
+Trabajar desde una copia nueva en la cuenta de despliegue. La prueba con Node 24 no necesita instalar dependencias. Se puede ejecutar aunque el directorio de servicio en /opt pertenezca a otra cuenta.
 
 ```bash
-cd /opt/aux-ask-jeeves &&
-git pull --ff-only origin main &&
-bash deploy/install-excalibur.sh
+cd "$HOME" &&
+dir=$(mktemp -d "$HOME/aux-ask-jeeves.XXXXXXXX") &&
+git clone --depth 1 --branch main https://github.com/1wise/aux.ask-jeeves.pro.git "$dir" &&
+cd "$dir" &&
+npm run llm:check -- --test qwen3-4b
 ```
 
-Para una primera instalación, clonar el repositorio en un directorio vacío y con permisos de escritura para la cuenta de despliegue.
+Tras obtener `AUX_OK`, desde esa misma terminal y dentro del clon, instalar con una cuenta con acceso a sudo.
 
 ```bash
-git clone https://github.com/1wise/aux.ask-jeeves.pro.git /opt/aux-ask-jeeves &&
-cd /opt/aux-ask-jeeves &&
 bash deploy/install-excalibur.sh
 ```
 

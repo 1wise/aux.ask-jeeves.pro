@@ -475,8 +475,8 @@ export function AskJeevesAiPanel({
           model_id: profilusActivo === 'local' ? modeloLocalActivo.id : undefined,
           family_id: profilusActivo === 'proveedor' ? proveedorApiActivo.id : undefined,
           exact_model: profilusActivo === 'proveedor' ? modeloExactoActual.trim() : undefined,
-          context_tokens: ventanaTokens,
-          max_output_tokens: maxSalidaTokens,
+          context_tokens: profilusActivo === 'local' ? catalogoModelos.context_window_tokens : ventanaTokens,
+          max_output_tokens: profilusActivo === 'local' ? Math.min(2048, maxSalidaTokens) : maxSalidaTokens,
           temperature: temperatura,
           top_p: topP,
           custom_instruction: directivaExtra.trim() || undefined,
@@ -546,7 +546,7 @@ export function AskJeevesAiPanel({
           model_id: profilusActivo === 'local' ? modeloLocalActivo.id : undefined,
           family_id: profilusActivo === 'proveedor' ? proveedorApiActivo.id : undefined,
           exact_model: profilusActivo === 'proveedor' ? modeloExactoActual.trim() : undefined,
-          max_output_tokens: maxSalidaTokens,
+          max_output_tokens: profilusActivo === 'local' ? Math.min(2048, maxSalidaTokens) : maxSalidaTokens,
           temperature: temperatura,
           top_p: topP,
           custom_instruction: directivaExtra.trim() || undefined,
@@ -844,12 +844,12 @@ export function AskJeevesAiPanel({
 
               <div className="flex flex-col justify-between gap-2 border-t border-[#E4EAE5] pt-3 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
                 <label className="block text-[11px] font-medium text-[#53645B]">
-                  Salida local ({catalogoModelos.min_output_tokens}–2048 tokens)
+                  {profilusActivo === 'local' ? 'Salida local (128–2048 tokens)' : 'Salida máxima (tokens)'}
                   <input
                     type="number"
                     min={catalogoModelos.min_output_tokens}
                     max={2048}
-                    value={maxSalidaTokens}
+                    value={profilusActivo === 'local' ? Math.min(2048, maxSalidaTokens) : maxSalidaTokens}
                     onChange={(e) =>
                       setMaxSalidaTokens(Number(e.target.value) || catalogoModelos.default_max_output_tokens)
                     }
@@ -857,7 +857,7 @@ export function AskJeevesAiPanel({
                   />
                 </label>
                 <p className="text-[11px] text-[#53645B]">
-                  El servidor identifica el modelo mediante /v1/models antes de enviar la consulta.
+                  Los 4096 tokens incluyen la plantilla, la consulta, las referencias y la respuesta. El servidor ajusta la salida al espacio libre.
                 </p>
               </div>
             </div>
@@ -1808,12 +1808,12 @@ export function AskJeevesAiPanel({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block font-medium text-[#17261F]">
-                  Salida local ({catalogoModelos.min_output_tokens}–2048 tokens)
+                  {profilusActivo === 'local' ? 'Salida local (128–2048 tokens)' : 'Salida máxima (tokens)'}
                   <input
                     type="number"
                     min={catalogoModelos.min_output_tokens}
-                    max={catalogoModelos.max_output_tokens_cap}
-                    value={maxSalidaTokens}
+                    max={profilusActivo === 'local' ? 2048 : catalogoModelos.max_output_tokens_cap}
+                    value={profilusActivo === 'local' ? Math.min(2048, maxSalidaTokens) : maxSalidaTokens}
                     onChange={(e) =>
                       setMaxSalidaTokens(Number(e.target.value) || catalogoModelos.default_max_output_tokens)
                     }
@@ -1827,7 +1827,8 @@ export function AskJeevesAiPanel({
                     type="number"
                     min={catalogoModelos.min_context_tokens}
                     max={catalogoModelos.max_context_tokens_cap}
-                    value={ventanaTokens}
+                    readOnly={profilusActivo === 'local'}
+                    value={profilusActivo === 'local' ? catalogoModelos.context_window_tokens : ventanaTokens}
                     onChange={(e) =>
                       setVentanaTokens(Number(e.target.value) || catalogoModelos.context_window_tokens)
                     }

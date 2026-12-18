@@ -407,8 +407,8 @@ export function AskJeevesPublishPanel({
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#53645B]">
-              To update Excalibur after syncing to GitHub, run{' '}
-              <code className="font-mono text-[#17261F]">bash deploy/install-excalibur.sh --pull</code> on the server.
+              Usar un clon propio en el directorio personal. Antes de instalar, comprobar Qwen con{' '}
+              <code className="font-mono text-[#17261F]">npm run llm:check -- --test qwen3-4b</code>.
             </p>
           </div>
         </div>
@@ -572,7 +572,7 @@ export function AskJeevesPublishPanel({
         <div className="inline-flex flex-wrap gap-1 rounded-md bg-[#EEF2EE] p-1" role="tablist" aria-label="Deploy configuration templates">
           {(
             [
-              ['update', 'Update Excalibur (git pull)'],
+              ['update', 'Actualizar Excalibur'],
               ['config', 'aux.config.json'],
               ['caddy', 'Caddyfile (Auto TLS)'],
               ['nginx', 'Nginx + Certbot'],

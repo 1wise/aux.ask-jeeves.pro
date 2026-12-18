@@ -7,6 +7,15 @@ app_dir="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd -P)}"
 cd "$app_dir"
 case "${1:-}" in
     --pull)
+        # Do not relax Git ownership checks or modify a root-owned checkout.
+        if [[ ! -O . || ! -O .git || ! -w . || ! -w .git ]]; then
+            dir="$(mktemp -d "$HOME/aux-ask-jeeves.XXXXXXXX")"
+            git clone --depth 1 --branch main https://github.com/1wise/aux.ask-jeeves.pro.git "$dir"
+            cd "$dir"
+            unset APP_DIR
+            npm run llm:check -- --test qwen3-4b
+            exec bash deploy/install-excalibur.sh
+        fi
         git pull --ff-only origin main
         exec bash deploy/install-excalibur.sh ;;
     --check|'') ;;
@@ -108,6 +117,8 @@ for(const file of ['health.json','manifest.json']){
     const data=json(file)
     assert.equal(data.version,json('package.json').version)
     assert.equal(data.local_inference,'openai-v1')
+    assert.equal(data.local_transport,'llama-loopback')
+    assert.equal(data.local_context_tokens,4096)
     assert.equal(data.catalog_version,cat.version)
     assert.equal(data.domain,'aux.ask-jeeves.pro')
 }

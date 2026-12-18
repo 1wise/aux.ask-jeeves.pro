@@ -11,7 +11,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test src/lib/aux.test.ts tests/*.test.mjs",
-    "llm:check": "node --import tsx scripts/llm-check.mjs",
+    "llm:check": "node scripts/llm-check.mjs",
     "sweep": "node --import tsx scripts/sweep.mjs"
   },
   "dependencies": {

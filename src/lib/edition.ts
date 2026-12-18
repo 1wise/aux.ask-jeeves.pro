@@ -120,20 +120,19 @@ ProtectSystem=strict
 [Install]
 WantedBy=multi-user.target`;
 
-  const comandosActualizacion = `cd ${deploy.working_directory} &&
-git pull --ff-only origin main &&
+  // Build as the operator, keeping deployment directories owned by the service.
+  // A new checkout never depends on the ownership of a previous installation.
+  const comandosBuild = `dir=$(mktemp -d "$HOME/aux-ask-jeeves.XXXXXXXX") &&
+git clone --depth 1 --branch main ${PHAROS_ASK_JEEVES.repositorioGit}.git "$dir" &&
+cd "$dir" &&
+npm run llm:check -- --test qwen3-4b &&
 bash deploy/install-excalibur.sh`;
-
-  const comandosBuild = `git clone ${PHAROS_ASK_JEEVES.repositorioGit}.git ${deploy.working_directory} &&
-cd ${deploy.working_directory} &&
-bash deploy/install-excalibur.sh`;
-
+  const comandosActualizacion = comandosBuild;
   const scriptExcalibur = `#!/usr/bin/env bash
 # Timestamp: 2026-12-18 | Version: 2.0.0 | Author & Credits: https://www.alawise.es/1-s
 set -euo pipefail
-cd "\${APP_DIR:-${deploy.working_directory}}"
-git pull --ff-only origin main
-exec bash deploy/install-excalibur.sh`;
+${comandosBuild}
+`;
 
   const auxConfigJson = JSON.stringify(AUX_CONFIG, null, 2);
 
