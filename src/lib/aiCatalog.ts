@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * AUX 8.1-beta.1 · MOTOR IA ASK-JEEVES (CRAWLER URL IA + IPXE COOKMASTER IA)
+ * Ask-Jeeves Crawler 2.0.0 · MOTOR IA ASK-JEEVES (CRAWLER URL IA + IPXE COOKMASTER IA)
  * ============================================================================
- * Timestamp        : 2026-12-17
- * Version          : 8.1-beta.1
+ * Timestamp: 2026-12-18
+ * Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
@@ -27,6 +27,7 @@
  * ============================================================================
  */
 
+import { PHAROS_ASK_JEEVES } from './edition.ts';
 import type { AuxRecipe, CatalogEntry } from '../types/aux';
 import { clasificarCategoriaRecurso, type CategoriaCatalogo } from './variants.ts';
 import { validarUrlPublicaPropuesta } from './proposal.ts';
@@ -944,7 +945,7 @@ export function construirSnippetsCliente(opciones: {
     `<head>`,
     `  <meta charset="UTF-8" />`,
     `  <meta name="viewport" content="width=device-width, initial-scale=1.0" />`,
-    `  <title>Ask-Jeeves Crawler #01 — ${etiquetaProveedor} (${opciones.model})</title>`,
+    `  <title>Ask-Jeeves Crawler v${PHAROS_ASK_JEEVES.version} — ${etiquetaProveedor} (${opciones.model})</title>`,
     `  <style>`,
     `    body { font-family: system-ui, -apple-system, sans-serif; background: #FAFBF9; color: #17261F; margin: 0; padding: 24px; }`,
     `    main { max-width: 860px; margin: 0 auto; background: #fff; border: 1px solid #D7DFD8; border-radius: 10px; padding: 24px; }`,
@@ -962,7 +963,7 @@ export function construirSnippetsCliente(opciones: {
     `</head>`,
     `<body>`,
     `  <main>`,
-    `    <div class="meta">ASK-JEEVES CRAWLER #01 · ${etiquetaProveedor} · ${opciones.model} · ${opciones.mode}</div>`,
+    `    <div class="meta">ASK-JEEVES CRAWLER v${PHAROS_ASK_JEEVES.version} · ${etiquetaProveedor} · ${opciones.model} · ${opciones.mode}</div>`,
     `    <h1>Standalone Digested Client (${etiquetaProveedor})</h1>`,
     `    <p style="font-size:13px;color:#53645B;margin:0 0 14px;">Self-contained HTML runner pre-loaded with your AUX catalog context and fine-tuned parameters. Client-paid traffic stays 100% local and private.</p>`,
     `    <textarea id="prompt" rows="3">${consultaEscapadaHtml}</textarea>`,
@@ -1044,7 +1045,7 @@ export function construirSnippetsCliente(opciones: {
 
   const snippetPhp = [
     `<?php`,
-    `// Ask-Jeeves Crawler #01 — Cliente PHP cURL (${etiquetaProveedor} · ${opciones.model})`,
+    `// Ask-Jeeves Crawler v${PHAROS_ASK_JEEVES.version} — Cliente PHP cURL (${etiquetaProveedor} · ${opciones.model})`,
     `// Pon tu clave aquí o defínela como variable de entorno ${envVar} en tu servidor PHP:`,
     ...(esLocal ? [] : [`$apiKey = getenv('${envVar}') ?: 'INSERT API KEY';`]),
     `$payload = <<<'JSON'`,

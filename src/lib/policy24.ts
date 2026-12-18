@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 — Motor de Palabra 24-Bit PASCDE (SCHEMA-8)
+ * Ask-Jeeves Crawler 2.0.0 — Motor de Palabra 24-Bit PASCDE (SCHEMA-8)
  * ----------------------------------------------------------------------------
- * Timestamp: 2026-11-28 | Version: 8.0.1-beta.9
+ * Timestamp: 2026-12-18 | Version: 2.0.0
  * Author & Credits: https://www.alawise.es/1-s
  * License: CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *

@@ -1,15 +1,15 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 — Motor Puro de Descubrimiento Universal de Variantes
+ * Ask-Jeeves Crawler 2.0.0 — Motor Puro de Descubrimiento Universal de Variantes
  * ----------------------------------------------------------------------------
- * Timestamp: 2026-12-01 | Version: 8.0.1-beta.9
+ * Timestamp: 2026-12-18 | Version: 2.0.0
  * Author & Credits: https://www.alawise.es/1-s
  * License: CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
  * Propósito:
  *   Extiende el rastreador oficial AUX para cubrir TODAS las distribuciones,
  *   sistemas BSD/alternativos, herramientas de rescate/diagnóstico, routers,
- *   hipervisores, menús netboot `.ipxe`, Windows y macOS (367+ recursos,
+ *   hipervisores, menús netboot `.ipxe`, Windows y macOS (685+ recursos,
  *   160 familias) y descubrir automáticamente variantes hermanas:
  *     - Analizador de scripts iPXE (`parseIpxeMenuScript`) para las 103+
  *       entradas `boot.netboot.xyz/*.ipxe`, Arch Netboot y SmartOS.
@@ -831,7 +831,7 @@ export function descubrirVariantesDeIndice(
   urlIndice: string,
   limiteVariantes = 28,
 ): DiscoveredVariant[] {
-  const urlPadreNormalizada = codexPadre.original_url.trim().toLowerCase();
+  const urlPadreNormalizada = codexPadre.original_url.trim();
   const arqPadre = normalizarArquitectura(codexPadre.architecture);
   const edicionPadre = detectarEdicion(`${codexPadre.id} ${codexPadre.name} ${codexPadre.original_url}`);
   const versionPadre = codexPadre.release || detectarVersionDeNombre(codexPadre.original_url, '');
@@ -843,17 +843,16 @@ export function descubrirVariantesDeIndice(
     const nombreArchivo = (elemento.filename || '').trim();
     if (!esArtefactoDescargable(nombreArchivo)) continue;
 
-    const urlNormalizada = elemento.original_url.trim().toLowerCase();
+    const urlNormalizada = elemento.original_url.trim();
     if (!urlNormalizada || urlNormalizada === urlPadreNormalizada || vistos.has(urlNormalizada)) {
       continue;
     }
     vistos.add(urlNormalizada);
 
     const tipoArtefacto = detectarTipoArtefacto(nombreArchivo);
-    const arquitectura = detectarArquitectura(
-      `${elemento.architecture || ''} ${nombreArchivo} ${elemento.original_url}`,
-      arqPadre,
-    );
+    // A filename such as rescue-i386.iso outranks the directory of the seed ISO.
+    const arquitectura = detectarArquitectura(nombreArchivo,
+      detectarArquitectura(elemento.architecture||'', detectarArquitectura(elemento.original_url,arqPadre)))
     const edicion = detectarEdicion(nombreArchivo);
     const version = elemento.release || detectarVersionDeNombre(nombreArchivo, versionPadre || 'latest');
     const huellaSha256 = elemento.sha256 || tablaKryptos.get(nombreArchivo) || null;
@@ -877,9 +876,8 @@ export function descubrirVariantesDeIndice(
       claseVariante = 'edition-variant';
     }
 
-    const yaEnCatalogo =
-      urlsCatalogoConocidas.has(urlNormalizada) ||
-      (tipoArtefacto !== 'checksum' && nombresCatalogoConocidos.has(nombreArchivo.toLowerCase()));
+    // The same basename can occur under different release and architecture paths.
+    const yaEnCatalogo = urlsCatalogoConocidas.has(urlNormalizada);
 
     const idSlug = `${codexPadre.family}-${nombreArchivo}`
       .toLowerCase()
@@ -945,6 +943,7 @@ export function construirEntradaCatalogoDesdeVariante(
 
   return {
     id: idFinal,
+    parent_entry_id: codexPadre.parent_entry_id || codexPadre.id,
     name: `${codexPadre.family} ${variante.edition} (${variante.architecture}) — ${variante.filename}`,
     family: codexPadre.family,
     release: variante.release || codexPadre.release || 'latest',

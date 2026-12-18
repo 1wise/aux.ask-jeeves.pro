@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * AUX 8.1-beta.1 · CONFIGURACIÓN DE EDICIÓN INDEPENDIENTE (aux.ask-jeeves.pro)
+ * Ask-Jeeves Crawler 2.0.0 · CONFIGURACIÓN DE EDICIÓN INDEPENDIENTE (aux.ask-jeeves.pro)
  * ============================================================================
- * Timestamp        : 2026-12-17
- * Version          : 8.1-beta.1
+ * Timestamp: 2026-12-18
+ * Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
@@ -17,7 +17,7 @@
  * Léxico 1wise (Castellano · Latín · Griego):
  *   - editio         (lat. edición)        : modo de presentación (standalone vs suite)
  *   - hospes         (lat. anfitrión)      : dominio público de despliegue
- *   - pharos         (gr. φάρος, insignia) : metadatos de marca Ask-Jeeves #01
+ *   - pharos         (gr. φάρος, insignia) : metadatos de marca Ask-Jeeves Crawler 2.0.0
  * ============================================================================
  */
 
@@ -34,11 +34,13 @@ const dominioPadreCalculado = AUX_CONFIG.edition.parent_portal
   .replace(/\/.*$/, '');
 
 const repositorioGitCalculado = (
-  AUX_CONFIG._metadata?.Repository || 'https://github.com/1wise/aux.1-s.es'
+  AUX_CONFIG._metadata?.Repository || 'https://github.com/1wise/aux.ask-jeeves.pro'
 ).replace(/\/+$/, '');
 
 /** Metadatos públicos del despliegue independiente en Ask-Jeeves (derivados de `aux.config.json`). */
 export const PHAROS_ASK_JEEVES = {
+  // Application releases are independent of catalog snapshots and crawler rank.
+  version: AUX_CONFIG._metadata.Version,
   dominio: AUX_CONFIG.edition.domain,
   origen: AUX_CONFIG.edition.public_origin.replace(/\/$/, ''),
   dominioPadre: dominioPadreCalculado,
@@ -150,6 +152,21 @@ server {
   ssl_certificate     ${deploy.nginx_ssl_cert_path};
   ssl_certificate_key ${deploy.nginx_ssl_key_path};
 
+  # Protect the web form on this host. The original Basic header is verified again at Jeeves.
+  location ~ ^/api/(quick/)?ai/ask$ {
+    auth_basic "Ask Jeeves PRO";
+    auth_basic_user_file /etc/nginx/jeeves.htpasswd;
+    client_max_body_size 32k;
+    proxy_set_header Host $host;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_next_upstream off;
+    proxy_read_timeout 740s;
+    proxy_cache off;
+    proxy_pass http://127.0.0.1:${puerto};
+  }
+
   location / {
     proxy_pass http://127.0.0.1:${puerto};
     proxy_http_version 1.1;
@@ -162,7 +179,7 @@ server {
 }`;
 
   const systemd = `[Unit]
-Description=Ask-Jeeves Crawler #${PHAROS_ASK_JEEVES.rangoRastreador} (AUX ${versionCatalogo}) on ${dominio}
+Description=Ask-Jeeves Crawler v${PHAROS_ASK_JEEVES.version} on ${dominio}
 After=network-online.target
 Wants=network-online.target
 
@@ -171,10 +188,14 @@ Type=simple
 WorkingDirectory=${deploy.working_directory}
 EnvironmentFile=-${deploy.working_directory}/.env
 Environment=NODE_ENV=production
+Environment=AUX_BIND_HOST=127.0.0.1
 Environment=PORT=${puerto}
 Environment=VITE_AUX_EDITION=standalone
 Environment=PUBLIC_CRAWLER_ORIGIN=${origen}
-ExecStart=${deploy.working_directory}/node_modules/.bin/tsx server.ts
+DynamicUser=yes
+StateDirectory=aux-ask-jeeves
+Environment=AUX_STATE_DIR=/var/lib/aux-ask-jeeves
+ExecStart=/usr/bin/node --import tsx server.ts
 Restart=on-failure
 RestartSec=${deploy.systemd_restart_sec}
 NoNewPrivileges=true
@@ -183,50 +204,20 @@ ProtectSystem=strict
 [Install]
 WantedBy=multi-user.target`;
 
-  const comandosActualizacion = `# 1. Update Excalibur from GitHub (${PHAROS_ASK_JEEVES.repositorioGit})
-cd ${deploy.working_directory}
-git pull --ff-only origin main
+  const comandosActualizacion = `cd ${deploy.working_directory} &&
+git pull --ff-only origin main &&
+VITE_AUX_EDITION=standalone bash deploy/install-excalibur.sh`;
 
-# 2. Reinstall deps, test, build & restart systemd service
-npm ci
-npm test && npm run lint
-VITE_AUX_EDITION=standalone npm run build
-sudo systemctl restart aux-ask-jeeves.service
-
-# 3. Verify live production endpoints & 1wise owl favicon
-curl -fsS http://127.0.0.1:${puerto}/api/health && echo ""
-curl -fsS http://127.0.0.1:${puerto}/api/registry?limit=5 && echo ""
-curl -fsSI http://127.0.0.1:${puerto}/favicon.ico | head -n 5
-
-# Or run the all-in-one helper script:
-# bash deploy/install-excalibur.sh --pull`;
-
-  const comandosBuild = `# First-time install on Excalibur (${dominio} · A + AAAA ready)
-git clone ${PHAROS_ASK_JEEVES.repositorioGit}.git ${deploy.working_directory}
-cd ${deploy.working_directory}
-npm ci
-npm test && npm run lint
-VITE_AUX_EDITION=standalone npm run build
-NODE_ENV=production PORT=${puerto} PUBLIC_CRAWLER_ORIGIN=${origen} npm start`;
+  const comandosBuild = `git clone ${PHAROS_ASK_JEEVES.repositorioGit}.git ${deploy.working_directory} &&
+cd ${deploy.working_directory} &&
+VITE_AUX_EDITION=standalone bash deploy/install-excalibur.sh`;
 
   const scriptExcalibur = `#!/usr/bin/env bash
+# Timestamp: 2026-12-18 | Version: 2.0.0 | Author & Credits: https://www.alawise.es/1-s
 set -euo pipefail
-APP_DIR="\${APP_DIR:-${deploy.working_directory}}"
-cd "\${APP_DIR}"
-if [[ "\${1:-}" == "--pull" || "\${GIT_PULL:-0}" == "1" ]]; then
-  git pull --ff-only
-fi
-npm ci
-npm test
-npm run lint
-VITE_AUX_EDITION=standalone npm run build
-sudo install -m 0644 "\${APP_DIR}/deploy/aux-ask-jeeves.service" /etc/systemd/system/aux-ask-jeeves.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now aux-ask-jeeves.service
-sudo systemctl restart aux-ask-jeeves.service
-sleep 2
-curl -fsS "http://127.0.0.1:\${PORT:-${puerto}}/api/health" && echo ""
-`;
+cd "\${APP_DIR:-${deploy.working_directory}}"
+git pull --ff-only origin main
+exec bash deploy/install-excalibur.sh`;
 
   const auxConfigJson = JSON.stringify(AUX_CONFIG, null, 2);
 

@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * AUX 8.1-beta.1 — Motor Puro de Fusión de Propuestas Semanales (Avatar / v8)
+ * Ask-Jeeves Crawler 2.0.0 — Motor Puro de Fusión de Propuestas Semanales (Avatar / v8)
  * ----------------------------------------------------------------------------
- * Timestamp        : 2026-12-12
- * Version          : 8.1-beta.1
+ * Timestamp: 2026-12-18
+ * Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
@@ -456,7 +456,7 @@ export function fusionarPropuestaSemanal(
     }
 
     const validacionUrl = validarUrlPublicaPropuesta(cruda.original_url);
-    if (!validacionUrl.ok) {
+    if (validacionUrl.ok === false) {
       rechazadas.push({ id: idSeguro, reason: validacionUrl.razon });
       continue;
     }

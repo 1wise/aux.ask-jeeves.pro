@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * AUX 8.1-beta.1 · PANEL DE PROPUESTA SEMANAL DE AVATAR (`aux-catalog-v8`)
+ * Ask-Jeeves Crawler 2.0.0 · PANEL DE PROPUESTA SEMANAL DE AVATAR (`aux-catalog-v8`)
  * ============================================================================
- * Timestamp        : 2026-12-12
- * Version          : 8.1-beta.1
+ * Timestamp: 2026-12-18
+ * Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *

@@ -1,50 +1,109 @@
 #!/usr/bin/env bash
-# ============================================================================
-# AUX 8.1-beta.1 · INSTALADOR PRODUCCION EN EXCALIBUR (aux.ask-jeeves.pro)
-# ============================================================================
-# Timestamp        : 2026-12-17
-# Version          : 8.1-beta.1
-# Author & Credits : https://www.alawise.es/1-s
-# License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
-#
-# Propósito:
-#   Despliega y verifica `aux.ask-jeeves.pro` (A + AAAA en Excalibur) usando
-#   la configuración documentada en `aux.config.json`.
-# ============================================================================
-
+# Timestamp: 2026-12-18 | Version: 2.0.0 | Author & Credits: https://www.alawise.es/1-s
+# Build outside the running service. Only the crawler unit is switched after all checks pass.
 set -euo pipefail
+umask 022
+app_dir="${APP_DIR:-$(cd "$(dirname "$0")/.." && pwd -P)}"
+cd "$app_dir"
+case "${1:-}" in
+    --pull)
+        git pull --ff-only origin main
+        exec bash deploy/install-excalibur.sh ;;
+    --check|'') ;;
+    *) echo 'Usage: bash deploy/install-excalibur.sh [--check|--pull]' >&2; exit 2 ;;
+esac
 
-APP_DIR="${APP_DIR:-/opt/aux-ask-jeeves}"
-SERVICE_NAME="aux-ask-jeeves.service"
-PORT_NUM="${PORT:-3000}"
-
-echo "[1/5] Checking workspace at ${APP_DIR}..."
-cd "${APP_DIR}"
-
-if [[ "${1:-}" == "--pull" || "${GIT_PULL:-0}" == "1" ]]; then
-  echo "[1b/5] Pulling latest changes from Git..."
-  git pull --ff-only
-fi
-
-echo "[2/5] Installing dependencies, running tests and TypeScript checks..."
-npm ci
+version="$(node -p 'require("./package.json").version')"
+[[ "$version" == '2.0.0' ]] || { echo 'Expected Ask-Jeeves Crawler 2.0.0.' >&2; exit 1; }
+stage="$(mktemp -d)"
+trap 'rm -rf -- "$stage"' EXIT
+# Never copy live state, credentials or downloaded ISOs into a release.
+cp -R src quick scripts tests deploy public consola index.html server.ts aux.config.json \
+    package.json package-lock.json tsconfig.json vite.config.ts "$stage/"
+cd "$stage"
+npm ci --no-fund --no-audit
 npm test
 npm run lint
-
-echo "[3/5] Building standalone production bundle for aux.ask-jeeves.pro..."
 VITE_AUX_EDITION=standalone npm run build
+npm run sweep -- --level 0 --out dry-run
+node --input-type=module <<'NODE'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const read = path => JSON.parse(readFileSync(path))
+const base = read('src/data/catalog.json')
+assert.deepEqual(read('dry-run/catalog.json'),base)
+assert.equal(read('dry-run/report.json').results.length,base.entries.length)
+console.log('Catalog dry run OK',base.version,base.entries.length)
+NODE
+if [[ "${1:-}" == '--check' ]]; then
+    echo 'Build and dry run passed. No services changed.'
+    exit 0
+fi
 
-echo "[4/5] Installing systemd unit (${SERVICE_NAME})..."
-sudo install -m 0644 "${APP_DIR}/deploy/${SERVICE_NAME}" "/etc/systemd/system/${SERVICE_NAME}"
+# Use the system Node binary, independent of the interactive shell and its home directory.
+[[ -x /usr/bin/node ]] || { echo 'Missing /usr/bin/node.' >&2; exit 1; }
+/usr/bin/node --import tsx --input-type=module -e 'process.env.AUX_BATCH_MODE="1"; await import("./server.ts")'
+unit=aux-ask-jeeves.service
+dest="/etc/systemd/system/$unit"
+port=3000
+if systemctl is-active --quiet "$unit"; then
+    running=yes
+else
+    running=no
+    # Never stop another application just to free the web port.
+    /usr/bin/node -e 'require("node:net").createServer().listen(3000,"127.0.0.1",function(){this.close()})'
+fi
+sudo -v
+rel="$(sudo mktemp -d "/opt/aux-ask-jeeves-v$version.XXXXXXXX")"
+sudo cp -R --no-preserve=ownership dist public src quick node_modules aux.config.json package.json server.ts "$rel/"
+sudo chmod 0755 "$rel"
+sudo chmod -R a+rX "$rel"
+if command -v restorecon >/dev/null; then sudo restorecon -R "$rel"; fi
+# Keep the existing /opt/aux-ask-jeeves/.env in place and the registry outside the release.
+sed "s|^WorkingDirectory=.*|WorkingDirectory=$rel|" "deploy/$unit" > "$unit"
+old=no
+if sudo test -f "$dest"; then
+    sudo cp -p "$dest" "$rel/previous.unit"
+    sudo chmod 0600 "$rel/previous.unit"
+    old=yes
+fi
+rollback() {
+    trap - ERR
+    echo 'Health check failed. Restoring previous crawler unit.' >&2
+    sudo systemctl stop "$unit" || true
+    if [[ "$old" == yes ]]; then
+        sudo install -m 0644 "$rel/previous.unit" "$dest"
+    else
+        sudo rm -f -- "$dest"
+    fi
+    sudo systemctl daemon-reload
+    if [[ "$running" == yes ]]; then sudo systemctl start "$unit"; fi
+    exit 1
+}
+trap rollback ERR
+sudo install -m 0644 "$unit" "$dest"
 sudo systemctl daemon-reload
-sudo systemctl enable --now "${SERVICE_NAME}"
-sudo systemctl restart "${SERVICE_NAME}"
-
-echo "[5/5] Verifying local health, config, and Ask-Jeeves model catalog..."
-sleep 2
-curl -fsS "http://127.0.0.1:${PORT_NUM}/api/health" && echo ""
-curl -fsS "http://127.0.0.1:${PORT_NUM}/api/ai/models" | head -c 300 && echo ""
-curl -fsS "http://127.0.0.1:${PORT_NUM}/api/crawler/manifest" | head -c 300 && echo ""
-
-echo "Done! aux.ask-jeeves.pro backend is live on 127.0.0.1:${PORT_NUM}."
-echo "Next: enable deploy/Caddyfile or deploy/nginx-aux.ask-jeeves.pro.conf for HTTPS (A + AAAA)."
+sudo systemctl restart "$unit"
+base="http://127.0.0.1:$port"
+curl -fsS --retry 12 --retry-connrefused --retry-delay 1 --max-time 5 "$base/api/health" -o health.json
+curl -fsS --max-time 5 "$base/api/crawler/manifest" -o manifest.json
+curl -fsS --max-time 5 "$base/api/ai/models" -o models.json
+/usr/bin/node --input-type=module <<'NODE'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const json = p => JSON.parse(readFileSync(p))
+const cat = json('src/data/catalog.json')
+for(const file of ['health.json','manifest.json']){
+    const data=json(file)
+    assert.equal(data.version,json('package.json').version)
+    assert.equal(data.catalog_version,cat.version)
+    assert.equal(data.domain,'aux.ask-jeeves.pro')
+}
+assert.equal(json('health.json').catalog_resources,cat.entries.length)
+assert.ok(json('models.json').local_models.length)
+console.log(JSON.stringify(json('health.json')))
+NODE
+trap - ERR
+sudo systemctl enable "$unit"
+echo "Ask-Jeeves Crawler $version active at $base. Release $rel"
+echo 'Verify proxy separately with curl -fsS https://aux.ask-jeeves.pro/api/health'

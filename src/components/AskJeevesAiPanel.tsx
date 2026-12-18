@@ -1,9 +1,8 @@
 /**
  * ============================================================================
- * AUX 8.1-beta.1 · MOTOR AI ASK-JEEVES + CATÁLOGO DE MODELOS (v0.1.7)
+ * Ask-Jeeves Crawler 2.0.0 · MOTOR AI ASK-JEEVES + CATÁLOGO DE MODELOS (v0.1.7)
  * ============================================================================
- * Timestamp        : 2026-12-17
- * Version          : 8.1-beta.1
+ * Timestamp: 2026-12-18 | Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
@@ -392,7 +391,7 @@ export function AskJeevesAiPanel({
   useEffect(() => {
     let cancelado = false;
     fetch('/api/ai/models')
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? res.json() as Promise<CatalogoModelosRespuesta> : null))
       .then((datos: CatalogoModelosRespuesta | null) => {
         if (!cancelado && datos && Array.isArray(datos.local_models) && Array.isArray(datos.api_providers)) {
           setCatalogoModelos(datos);
@@ -461,6 +460,8 @@ export function AskJeevesAiPanel({
     try {
       const res = await fetch('/api/ai/ask', {
         method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           query: limpio,
@@ -480,13 +481,16 @@ export function AskJeevesAiPanel({
         }),
       });
 
+      if (res.status === 401 || (profilusActivo === 'local' && res.status === 403)) {
+        throw new Error('El laboratorio requiere el usuario y la contraseña Basic de Jeeves.');
+      }
       const texto = await res.text();
       let datos: (RespuestaMotorIa & { error?: string }) | null = null;
       try {
         datos = texto ? (JSON.parse(texto) as RespuestaMotorIa & { error?: string }) : null;
       } catch {
         throw new Error(
-          `AI API (/api/ai/ask) returned non-JSON HTTP ${res.status}. Ensure the AUX Node server (node server.ts) is running.`,
+          `AI API (/api/ai/ask) returned non-JSON HTTP ${res.status}. Ensure the AUX Node server (npm start) is running.`,
         );
       }
       if (!res.ok || !datos) {
@@ -1032,13 +1036,12 @@ export function AskJeevesAiPanel({
                 </div>
               </div>
 
-              <div className="space-y-2 border-t border-[#E4EAE5] pt-3">
+              <details className="space-y-2 border-t border-[#E4EAE5] pt-3">
+                <summary className="cursor-pointer text-sm font-semibold">Código opcional para clientes externos</summary>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#53645B]">
                   <span className="inline-flex items-center gap-1.5 font-medium text-[#17261F]">
                     <Terminal className="h-3.5 w-3.5 text-[#28523D]" aria-hidden="true" />
-                    Client-side PHP cURL / curl / HTML / Java — put your{' '}
-                    <code className="font-mono text-[#28523D]">{proveedorApiActivo.api_key_env_var}</code>{' '}
-                    in <code className="font-mono text-[#17261F]">$apiKey</code> inside the downloaded file:
+                    PHP, cURL, HTML y Java · Mantén la clave fuera del código compartido.
                   </span>
                   <div className="flex items-center gap-2">
                     <div
@@ -1082,7 +1085,7 @@ export function AskJeevesAiPanel({
                     temperature: temperatura,
                     topP,
                     customInstruction: directivaExtra,
-                    systemInstruction: `Ask-Jeeves AI Engine (${modusActivo}) grounded on AUX ${catalogVersion}.`,
+                    systemInstruction: `Ask-Jeeves AI Engine (${modusActivo}) grounded on AUX catalog ${catalogVersion}.`,
                     inputJson: JSON.stringify({ user_query: preguntaVista, engine_mode: modusActivo }),
                     publicOrigin: AUX_CONFIG.edition.public_origin,
                     anthropicApiVersion: AUX_CONFIG.model_catalog.anthropic_api_version,
@@ -1160,7 +1163,7 @@ export function AskJeevesAiPanel({
                     </div>
                   );
                 })()}
-              </div>
+              </details>
             </div>
           </div>
         )}
@@ -1184,7 +1187,7 @@ export function AskJeevesAiPanel({
                   : `${modeloExactoActual || proveedorApiActivo.default_model} · ${proveedorApiActivo.provider}`}
               </span>
               . Every answer is validated server-side against{' '}
-              <span className="font-mono text-[#17261F]">AUX {catalogVersion}</span>.
+              <span className="font-mono text-[#17261F]">Catálogo AUX {catalogVersion}</span>.
             </p>
           </div>
 
@@ -1212,6 +1215,12 @@ export function AskJeevesAiPanel({
         </div>
 
         <form onSubmit={manejarEnvio} className="space-y-3">
+          {profilusActivo === 'local' && (
+            <p className="text-sm text-[#28523D]" role="status">
+              Consulta directa a {modeloLocalActivo.name}. El navegador solicitará el acceso del laboratorio.
+              La respuesta aparecerá aquí. La exportación de código es opcional.
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="md:col-span-6">
               <label htmlFor="ask-jeeves-ai-input" className="sr-only">
@@ -1252,7 +1261,7 @@ export function AskJeevesAiPanel({
               </select>
             </div>
 
-            <div className="md:col-span-3 flex gap-2">
+            <div className="md:col-span-12 flex flex-wrap gap-2">
               <label htmlFor="ask-jeeves-ai-arch" className="sr-only">
                 Restrict architecture
               </label>
@@ -1282,6 +1291,8 @@ export function AskJeevesAiPanel({
               <button
                 type="button"
                 disabled={construyendoCurl || requiereOptIn}
+                hidden={profilusActivo === 'local'}
+                style={profilusActivo === 'local' ? { display: 'none' } : undefined}
                 data-testid="ai-build-curl-button"
                 onClick={() => void construirCurlCliente()}
                 className="inline-flex items-center gap-1.5 rounded-md border border-[#28523D] bg-white px-3 py-2.5 text-xs font-medium text-[#28523D] hover:bg-[#ECF3EE] disabled:opacity-60 whitespace-nowrap shrink-0"
@@ -1292,7 +1303,7 @@ export function AskJeevesAiPanel({
                 ) : (
                   <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                Client Code
+                Exportar código
               </button>
 
               <button
@@ -1308,7 +1319,7 @@ export function AskJeevesAiPanel({
                 ) : (
                   <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                {modusActivo === 'ipxe-cookmaster' ? 'Cook iPXE' : 'Run Engine'}
+                {cargando ? 'Consultando…' : modusActivo === 'ipxe-cookmaster' ? 'Preparar iPXE' : 'Consultar en la web'}
               </button>
             </div>
           </div>

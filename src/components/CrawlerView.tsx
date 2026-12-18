@@ -1,15 +1,15 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 · ESTUDIO DE RASTREO COMPLETO (367+ RECURSOS Y VARIANTES)
+ * Ask-Jeeves Crawler 2.0.0 · ESTUDIO DE RASTREO COMPLETO (685+ RECURSOS Y VARIANTES)
  * ============================================================================
- * Timestamp        : 2026-11-28
- * Version          : 8.0.1-beta.9
+ * Timestamp: 2026-12-18
+ * Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
  * Propósito del módulo:
- *   Consola integral del rastreador AUX 8.0.1-beta.9 dividida en 4 pestañas:
- *   1. Full Catalog Crawler (367+): barrido por bloques sobre TODOS los
+ *   Consola integral del rastreador Ask-Jeeves Crawler 2.0.0 dividida en 4 pestañas:
+ *   1. Full Catalog Crawler (685+): barrido por bloques sobre TODOS los
  *      recursos de `catalog.json` con barra de progreso, pausa/parada limpia
  *      vía `AbortController`, descubrimiento automático de variantes hermanas
  *      (nuevas versiones, arquitecturas, ediciones, componentes netboot y
@@ -32,6 +32,9 @@
  * ============================================================================
  */
 
+import BatchPanel from './BatchPanel'
+import {checkpoint} from '../lib/checkpoint'
+import {advance,compatible,done,issues,next,start,type Plan} from '../lib/batch'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -97,7 +100,7 @@ interface CrawlerViewProps {
   onTabChange?: (tab: TabulaRastreador) => void;
   onApplyArtifacts: (sourceId: string, artifacts: ResolvedArtifact[]) => number;
   onApplyCandidate: (probe: CandidateProbeResult) => void;
-  onSyncCatalogSweep: (result: CatalogSweepItemResult) => void;
+  onBatchResults: (r: CatalogSweepItemResult[],a: CatalogEntry[]) => void;
   onAddDiscoveredVariant: (parentEntry: CatalogEntry, variant: DiscoveredVariant) => boolean;
   onApplyWeeklyProposal: (result: WeeklyProposalMergeResult) => void;
   onAddRecipe: (recipe: AuxRecipe) => void;
@@ -177,7 +180,7 @@ export function CrawlerView({
   onTabChange,
   onApplyArtifacts,
   onApplyCandidate,
-  onSyncCatalogSweep,
+  onBatchResults,
   onAddDiscoveredVariant,
   onApplyWeeklyProposal,
   onAddRecipe,
@@ -189,11 +192,7 @@ export function CrawlerView({
     setTabulaInterna(siguienteTab);
     onTabChange?.(siguienteTab);
   };
-  const [gradusActivo, setGradusActivo] = useState<CrawlerLevel>(
-    ([0, 1, 2, 3].includes(AUX_CONFIG.crawler.default_depth_level)
-      ? AUX_CONFIG.crawler.default_depth_level
-      : 2) as CrawlerLevel,
-  );
+  const [gradusActivo,setGradusActivo]=useState<CrawlerLevel>(3)
   const [descubrirVariantesActivo, setDescubrirVariantesActivo] = useState(
     AUX_CONFIG.crawler.discover_variants_by_default,
   );
@@ -259,10 +258,6 @@ export function CrawlerView({
   const [resultadosCatalogo, setResultadosCatalogo] = useState<Record<string, CatalogSweepItemResult>>({});
   const [entradasEnCurso, setEntradasEnCurso] = useState<Set<string>>(new Set());
   const [barridoMasivoActivo, setBarridoMasivoActivo] = useState(false);
-  const [progresoBarrido, setProgresoBarrido] = useState<{ completados: number; total: number }>({
-    completados: 0,
-    total: 0,
-  });
   const abortadorBarridoRef = useRef<AbortController | null>(null);
 
   // -------------------------------------------------------------------------
@@ -406,12 +401,12 @@ export function CrawlerView({
       (r) => r.status === 'error' || r.status === 'missing' || r.status === 'unexpected-html',
     ).length;
     let totalVariantes = 0;
-    let nuevasVariantes = 0;
+    const unicas = new Set<string>();
     for (const r of lista) {
       totalVariantes += r.variants.length;
       for (const v of r.variants) {
         if (!v.already_in_catalog && !urlsCatalogoVivo.has(v.original_url.trim().toLowerCase())) {
-          nuevasVariantes += 1;
+          if (v.kind !== 'checksum-manifest') unicas.add(v.original_url);
         }
       }
     }
@@ -420,7 +415,7 @@ export function CrawlerView({
       alcanzables,
       incidencias,
       totalVariantes,
-      nuevasVariantes,
+      nuevasVariantes: unicas.size,
     };
   }, [resultadosCatalogo, urlsCatalogoVivo]);
 
@@ -474,126 +469,81 @@ export function CrawlerView({
   // Acciones Pestaña 1: Barrido por bloques sobre el Catálogo Completo (367+)
   // -------------------------------------------------------------------------
 
-  /** Detiene inmediatamente un barrido masivo en ejecución sin perder los resultados obtenidos. */
-  const detenerBarridoMasivo = () => {
-    abortadorBarridoRef.current?.abort();
-    abortadorBarridoRef.current = null;
-    setBarridoMasivoActivo(false);
-    setEntradasEnCurso(new Set());
-    setAvisoAplicado('Catalog sweep stopped. All completed resource results and discovered variants are preserved.');
-  };
+  const [plan, setPlan] = useState<Plan>();
+  const [listo, setListo] = useState(false);
+  const [ampliar,setAmpliar] = useState(true);
+  const [enPausa,setEnPausa] = useState(false);
 
-  /**
-   * Ejecuta un barrido en bloques de 10 contra `POST /api/crawler/catalog-sweep`
-   * para uno, un subconjunto filtrado o los 367+ recursos completos del catálogo.
-   */
-  const ejecutarBarridoCatalogo = async (idsObjetivo: string[]) => {
-    // Filtra a IDs presentes en el catálogo oficial del servidor (entradas recién añadidas en cliente no existen en servidor)
-    const idsUnicos = Array.from(new Set(idsObjetivo));
-    if (idsUnicos.length === 0) return;
-
-    abortadorBarridoRef.current?.abort();
-    const controlador = new AbortController();
-    abortadorBarridoRef.current = controlador;
-
-    setErrorLote(null);
-    setAvisoAplicado(null);
-    const esMasivo = idsUnicos.length > 1;
-    if (esMasivo) setBarridoMasivoActivo(true);
-    setProgresoBarrido({ completados: 0, total: idsUnicos.length });
-
-    let procesados = 0;
-
-    try {
-      for (let offset = 0; offset < idsUnicos.length; offset += TAMANO_BLOQUE_BARRIDO) {
-        if (controlador.signal.aborted) break;
-        const bloque = idsUnicos.slice(offset, offset + TAMANO_BLOQUE_BARRIDO);
-
-        setEntradasEnCurso(new Set(bloque));
-
-        const respuesta = await fetch('/api/crawler/catalog-sweep', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controlador.signal,
-          body: JSON.stringify({
-            entryIds: bloque,
-            level: gradusActivo,
-            discoverVariants: descubrirVariantesActivo,
-          }),
-        });
-
-        const textoRespuesta = await respuesta.text();
-        let datos: { results?: CatalogSweepItemResult[]; error?: string } = {};
-        try {
-          datos = textoRespuesta ? (JSON.parse(textoRespuesta) as typeof datos) : {};
-        } catch {
-          throw new Error(
-            `Crawler API (/api/crawler/catalog-sweep) returned non-JSON HTTP ${respuesta.status}. Ensure the AUX Node server (npm start / node server.ts) is running behind your host.`,
-          );
-        }
-
-        if (!respuesta.ok || !datos.results) {
-          throw new Error(datos.error || `Catalog sweep returned HTTP ${respuesta.status}.`);
-        }
-
-        setResultadosCatalogo((previo) => {
-          const siguiente = { ...previo };
-          for (const item of datos.results!) {
-            siguiente[item.entry_id] = item;
-          }
-          return siguiente;
-        });
-
-        for (const item of datos.results) {
-          onSyncCatalogSweep(item);
-        }
-
-        procesados += bloque.length;
-        setProgresoBarrido({ completados: procesados, total: idsUnicos.length });
+  // Restore only a checkpoint whose current catalog still has exactly the same targets.
+  useEffect(()=>{
+    let vivo=true;
+    checkpoint().then(p=>{
+      if(!vivo||!p)return
+      if(!compatible(p,entries,catalogVersion)){
+        setErrorLote('La revisión del catálogo ha cambiado. Se necesita un barrido nuevo.')
+        return
       }
+      setPlan(p);setResultadosCatalogo(p.results);setEnPausa(!done(p))
+      setGradusActivo(p.level);setDescubrirVariantesActivo(p.discover);setAmpliar(p.expand)
+      onBatchResults(Object.values(p.results),p.added)
+    }).catch(()=>setErrorLote('El navegador no permite recuperar el punto de control.')).finally(()=>{if(vivo)setListo(true)})
+    return ()=>{vivo=false}
+  },[])
 
-      if (!controlador.signal.aborted && esMasivo) {
-        setAvisoAplicado(`Completed catalog sweep for ${procesados} resource(s) at ${LOGOS_GRADUS[gradusActivo].codigo}.`);
-      }
-    } catch (error) {
-      if ((error as Error)?.name !== 'AbortError') {
-        setErrorLote(error instanceof Error ? error.message : 'Unable to complete catalog sweep.');
-      }
-    } finally {
-      setEntradasEnCurso(new Set());
-      setBarridoMasivoActivo(false);
-      if (abortadorBarridoRef.current === controlador) {
-        abortadorBarridoRef.current = null;
-      }
+  function detenerBarridoMasivo(){abortadorBarridoRef.current?.abort()}
+
+  async function ejecutarBarridoCatalogo(idsObjetivo:string[],reanudar=false){
+    if(!listo||abortadorBarridoRef.current||(!reanudar&&!idsObjetivo.length))return
+    if(enPausa&&!reanudar&&idsObjetivo.length!==entries.length){
+      setErrorLote('Hay un barrido en pausa. Reanuda el trabajo o reinicia el barrido completo.');return
     }
-  };
-
-  const manejarBarridoCompleto = () => {
-    // Recorre TODAS las distros y herramientas en orden rotativo por familia (round-robin)
-    const ordenados = intercalarPorFamilia(
-      entries.filter((e) => !e.identity.startsWith('discovered-')),
-    );
-    const idsTodos = ordenados.map((e) => e.id);
-    if (idsTodos.length > 0) {
-      void ejecutarBarridoCatalogo(idsTodos);
+    const ids=new Set(idsObjetivo)
+    const p=reanudar&&plan?structuredClone(plan):start(entries.filter(e=>ids.has(e.id)),catalogVersion,gradusActivo,descubrirVariantesActivo,ampliar)
+    if(!compatible(p,entries,catalogVersion)){setErrorLote('Cambió el catálogo desde la pausa. Reinicia el barrido.');return}
+    const ctl=new AbortController()
+    abortadorBarridoRef.current=ctl
+    setErrorLote(null);setAvisoAplicado(null);setBarridoMasivoActivo(true);setEnPausa(false)
+    let guardado=true
+    async function guardar(){
+      try{await checkpoint(p)}catch{guardado=false;setErrorLote('Sin espacio para guardar el lote. La ejecución continúa en memoria. Exporta el informe antes de cerrar.')}
+      setPlan({...p})
+      setResultadosCatalogo({...p.results})
     }
-  };
-
-  const manejarBarridoFiltrado = () => {
-    const idsLote = entradasFiltradas
-      .filter((e) => !e.identity.startsWith('discovered-'))
-      .slice(0, 12)
-      .map((e) => e.id);
-    if (idsLote.length > 0) {
-      setCodexSeleccionadoId(idsLote[0]);
-      void ejecutarBarridoCatalogo(idsLote);
+    try{
+      await guardar()
+      while(!done(p)&&!ctl.signal.aborted){
+        const n=p.level===0?TAMANO_BLOQUE_BARRIDO:p.level>=2?4:8
+        const parte=next(p,n)
+        const bloque=parte.targets.map(t=>t.id)
+        setEntradasEnCurso(new Set(bloque))
+        const respuesta=await fetch('/api/crawler/catalog-sweep',{
+          method:'POST',headers:{'Content-Type':'application/json'},signal:ctl.signal,
+          body:JSON.stringify({entryIds:bloque,targets:parte.targets,level:parte.level,discoverVariants:parte.discoverVariants,verifyInSecondPass:p.expand})
+        })
+        const datos=await respuesta.json().catch(()=>null) as {error?:string,results?:CatalogSweepItemResult[]}|null
+        if(!respuesta.ok||!datos?.results||datos.results.length!==bloque.length)throw Error(datos?.error||'Bloque incompleto. HTTP '+respuesta.status)
+        if(ctl.signal.aborted)break
+        const altas=advance(p,datos.results,entries)
+        onBatchResults(parte.phase==='catalog'?datos.results:[],altas)
+        await guardar()
+      }
+      if(done(p))setAvisoAplicado((p.level===0?'Simulación terminada. ':'Barrido terminado. ')+p.total+' recursos, '+p.added.length+' altas y '+issues(p).length+' incidencias.'+(guardado?'':' Exporta el informe.'))
+    }catch(e){
+      if(!ctl.signal.aborted)setErrorLote((e as Error).message+' Se puede reanudar desde el último bloque completo.')
+    }finally{
+      setEnPausa(!done(p));setEntradasEnCurso(new Set());setBarridoMasivoActivo(false)
+      abortadorBarridoRef.current=null
     }
-  };
+  }
+  const manejarBarridoCompleto=()=>void ejecutarBarridoCatalogo(entries.map(e=>e.id))
+  const manejarBarridoFiltrado=()=>void ejecutarBarridoCatalogo(entradasFiltradas.map(e=>e.id))
 
   const manejarExportarInformeBarrido = () => {
     downloadJsonFile('aux-full-catalog-sweep.json', {
       schema: 'aux-catalog-sweep-v1',
-      version: bundle.version,
+      version: catalogVersion,
+      crawler_version: PHAROS_ASK_JEEVES.version,
+      batch: plan && {started:plan.started,level:plan.level,done:done(plan),cursor:plan.cursor,total:plan.total,queued:plan.queue.length,added:plan.added,conflicts:plan.conflicts,rejected:plan.failures},
       exported_at: new Date().toISOString(),
       total_catalog_entries: entries.length,
       crawled_entries: Object.keys(resultadosCatalogo).length,
@@ -764,32 +714,29 @@ export function CrawlerView({
             <div>
               <p className="text-xs font-medium text-[#53645B]">
                 {editionMode === 'standalone'
-                  ? `${PHAROS_ASK_JEEVES.dominio} · Ask-Jeeves Crawler #01 · AUX ${catalogVersion}`
-                  : `AUX ${catalogVersion} · Full Catalog Crawler · Variant Discovery · Avatar Weekly Sync`}
+                  ? `${PHAROS_ASK_JEEVES.dominio} · Catálogo AUX ${catalogVersion}`
+                  : `Catálogo AUX ${catalogVersion} · Full Catalog Crawler · Variant Discovery · Avatar Weekly Sync`}
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-[#17261F] sm:text-3xl">
                 {editionMode === 'standalone'
-                  ? 'Ask-Jeeves Crawler #01 — AI Universal OS & Media Discovery & iPXE CookMaster'
+                  ? `Ask-Jeeves Crawler v${PHAROS_ASK_JEEVES.version}`
                   : 'Full Catalog Crawler & Variant Discovery Studio'}
               </h1>
               <p className="mt-1.5 max-w-2xl text-sm text-[#53645B]">
-                Sweep all <strong className="font-semibold text-[#17261F]">{entries.length}</strong> resources across{' '}
-                <strong className="font-semibold text-[#17261F]">{totalFamiliasCatalogo}</strong> OS &amp; tool
-                families — Linux distros, BSD, rescue &amp; disk tools, hypervisors, routers, netboot iPXE menus,
-                Windows &amp; macOS — discovering sibling variants automatically.
+                Rastreo de <strong className="font-semibold text-[#17261F]">{entries.length}</strong> recursos en{' '}
+                <strong className="font-semibold text-[#17261F]">{totalFamiliasCatalogo}</strong> familias. Comprueba enlaces, descubre versiones y actualiza el catálogo de AUX.
               </p>
               {weeklyProposal && (
                 <p className="mt-1.5 text-xs text-[#28523D]">
-                  <span className="font-semibold">Saturday sync ({weeklyProposal.timestamp}):</span>{' '}
-                  {weeklyProposal.updated_count} release(s) updated · +{weeklyProposal.added_count} verified entries
-                  merged ({weeklyProposal.version}).{' '}
+                  <span className="font-semibold">Sincronización del {weeklyProposal.timestamp}:</span>{' '}
+                  {weeklyProposal.updated_count} versiones actualizadas · +{weeklyProposal.added_count} entradas verificadas.{' '}
                   <button
                     type="button"
                     onClick={() => cambiarTabula('proposal')}
                     data-testid="open-weekly-proposal-link"
                     className="font-semibold underline underline-offset-2 hover:text-[#17261F]"
                   >
-                    Review diff or import next proposal
+                    Revisar o importar propuesta
                   </button>
                 </p>
               )}
@@ -797,6 +744,7 @@ export function CrawlerView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <a href="/consola" className="inline-flex items-center gap-2 rounded-md border border-[#b3c5b7] px-3 py-2 text-sm font-semibold text-[#28523d] hover:bg-[#edf5ee]">Consola rápida</a>
             <button
               type="button"
               data-testid="share-view-button"
@@ -835,43 +783,13 @@ export function CrawlerView({
               </button>
             )}
 
-            {barridoMasivoActivo ? (
-              <button
-                type="button"
-                onClick={detenerBarridoMasivo}
-                data-testid="stop-catalog-sweep"
-                className="inline-flex items-center gap-1.5 rounded-md bg-[#991B1B] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#7F1D1D] whitespace-nowrap shrink-0"
-              >
-                <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                Stop Sweep ({progresoBarrido.completados}/{progresoBarrido.total})
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={entradasEnCurso.size > 0 || entradasFiltradas.length === 0}
-                  onClick={manejarBarridoFiltrado}
-                  data-testid="crawl-filtered-batch"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-[#28523D] bg-white px-3 py-2 text-xs font-medium text-[#28523D] hover:bg-[#ECF3EE] disabled:opacity-50 whitespace-nowrap shrink-0"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Crawl Top {Math.min(12, entradasFiltradas.length)} Filtered
-                </button>
-                <button
-                  type="button"
-                  disabled={entradasEnCurso.size > 0}
-                  onClick={manejarBarridoCompleto}
-                  data-testid="crawl-all-catalog"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-[#28523D] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1E3F2E] disabled:opacity-50 whitespace-nowrap shrink-0"
-                >
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  Crawl All {entries.length} Resources
-                </button>
-              </>
-            )}
           </div>
         </div>
-
+        {tabulaActiva==='catalog'&&<BatchPanel level={gradusActivo} setLevel={setGradusActivo} active={barridoMasivoActivo}
+          plan={plan} ready={listo} discover={descubrirVariantesActivo} toggle={setDescubrirVariantesActivo} expand={ampliar}
+          setExpand={setAmpliar} count={entries.length} filtered={entradasFiltradas.length} run={manejarBarridoCompleto}
+          subset={manejarBarridoFiltrado} resume={()=>void ejecutarBarridoCatalogo([],true)} pause={detenerBarridoMasivo}
+          retry={()=>{if(plan)void ejecutarBarridoCatalogo(issues(plan))}} report={manejarExportarInformeBarrido} exportCatalog={onExportCatalog}/>}
         {/* Barra compacta de enlace compartible para visualizar esta vista exacta */}
         {panelCompartirAbierto && (
           <div
@@ -924,7 +842,7 @@ export function CrawlerView({
         {/* Franja de 4 indicadores clave (KPIs) */}
         <div className="mt-5 grid grid-cols-2 gap-5 border-t border-[#E4EAE5] pt-5 lg:grid-cols-4">
           <div>
-            <p className="text-xs font-medium text-[#53645B]">Catalog Resources</p>
+            <p className="text-xs font-medium text-[#53645B]">Recursos del catálogo</p>
             <p
               className="mt-1 font-mono text-2xl font-semibold text-[#17261F] tabular-nums"
               data-testid="catalog-total-kpi"
@@ -932,60 +850,38 @@ export function CrawlerView({
               {entries.length}
             </p>
             <p className="mt-0.5 text-xs text-[#53645B] tabular-nums" data-testid="catalog-families-kpi">
-              {totalFamiliasCatalogo} OS &amp; tool families
+              {totalFamiliasCatalogo} familias
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-[#53645B]">Resources Crawled</p>
+            <p className="text-xs font-medium text-[#53645B]">{plan?.level===0?'Recursos simulados':'Recursos rastreados'}</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-[#1F6A44] tabular-nums">
               {pharosCatalogo.rastreados} / {entries.length}
             </p>
             <p className="mt-0.5 text-xs text-[#53645B] tabular-nums">
-              {pharosCatalogo.alcanzables} reachable · {pharosCatalogo.incidencias} issues
+              {plan?.level===0?'Sin tráfico de red':pharosCatalogo.alcanzables+' accesibles · '+pharosCatalogo.incidencias+' incidencias HTTP'}
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-[#53645B]">Variants Discovered</p>
+            <p className="text-xs font-medium text-[#53645B]">Variantes descubiertas</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-[#C26D42] tabular-nums">
               {pharosCatalogo.totalVariantes}
             </p>
             <p className="mt-0.5 text-xs text-[#53645B] tabular-nums">
-              {pharosCatalogo.nuevasVariantes} new (not yet in catalog)
+              {pharosCatalogo.nuevasVariantes} nuevas fuera del catálogo
             </p>
           </div>
           <div>
-            <p className="text-xs font-medium text-[#53645B]">Declared Sources</p>
+            <p className="text-xs font-medium text-[#53645B]">Fuentes declaradas</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-[#3B4A82] tabular-nums">
               {bundle.download_sources.length}
             </p>
             <p className="mt-0.5 text-xs text-[#53645B] tabular-nums">
-              {bundle.download_slots.length} slots · {LOGOS_GRADUS[gradusActivo].codigo} active
+              {bundle.download_slots.length} ranuras · {LOGOS_GRADUS[gradusActivo].codigo}
             </p>
           </div>
         </div>
 
-        {/* Barra de progreso en tiempo real durante un barrido masivo */}
-        {progresoBarrido.total > 1 && (barridoMasivoActivo || progresoBarrido.completados > 0) && (
-          <div className="mt-4 rounded-md border border-[#D7DFD8] bg-white px-4 py-3">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="font-medium text-[#17261F]">
-                {barridoMasivoActivo ? 'Sweeping catalog resources & scanning sibling indexes…' : 'Last batch sweep progress'}
-              </span>
-              <span className="font-mono text-[#28523D] tabular-nums">
-                {progresoBarrido.completados} / {progresoBarrido.total} (
-                {Math.round((progresoBarrido.completados / Math.max(1, progresoBarrido.total)) * 100)}%)
-              </span>
-            </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E8EDE9]">
-              <div
-                className="h-full bg-[#28523D] transition-all duration-200"
-                style={{
-                  width: `${Math.min(100, Math.round((progresoBarrido.completados / Math.max(1, progresoBarrido.total)) * 100))}%`,
-                }}
-              />
-            </div>
-          </div>
-        )}
       </section>
 
       {/* Subnavegación del estudio de rastreo */}
@@ -1111,44 +1007,8 @@ export function CrawlerView({
         <div className="space-y-4">
           {/* Controles de profundidad C:9-8, descubrimiento de variantes y filtros */}
           <div className="rounded-lg border border-[#D7DFD8] bg-white p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                <span className="text-xs font-semibold text-[#17261F]">Crawler Depth (C:9-8):</span>
-                <div
-                  className="grid w-full grid-cols-2 gap-1 rounded-md bg-[#EEF2EE] p-1 sm:inline-flex sm:w-auto sm:gap-0"
-                  role="group"
-                  aria-label="Catalog crawler depth level"
-                >
-                  {([0, 1, 2, 3] as CrawlerLevel[]).map((gradus) => (
-                    <button
-                      key={gradus}
-                      type="button"
-                      onClick={() => setGradusActivo(gradus)}
-                      className={`rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                        gradusActivo === gradus
-                          ? 'bg-white text-[#17261F] shadow-xs'
-                          : 'text-[#53645B] hover:text-[#17261F]'
-                      }`}
-                    >
-                      <span className="font-mono">{LOGOS_GRADUS[gradus].codigo}</span> · {LOGOS_GRADUS[gradus].rotulo.split(' ')[0]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#17261F]">
-                <input
-                  type="checkbox"
-                  checked={descubrirVariantesActivo}
-                  onChange={(evento) => setDescubrirVariantesActivo(evento.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-[#9CB0A2] accent-[#28523D]"
-                />
-                Discover sibling variants &amp; SHA256SUMS (C:2 / C:3)
-              </label>
-            </div>
-
             {/* Selector de ecosistema para filtrar distros Linux, herramientas, BSD, servidores, iPXE y Win/Mac */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E8EDE9] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div
                 className="flex flex-wrap gap-1 rounded-md bg-[#EEF2EE] p-1"
                 role="group"
@@ -1310,7 +1170,7 @@ export function CrawlerView({
                             )}
                           </button>
 
-                          {!esNuevaLocal && (
+                          {(
                             <button
                               type="button"
                               disabled={enCurso || barridoMasivoActivo}
@@ -1394,7 +1254,7 @@ export function CrawlerView({
                       </a>
                     </div>
 
-                    {!codexActivo.identity.startsWith('discovered-') && (
+                    {(
                       <button
                         type="button"
                         disabled={entradasEnCurso.has(codexActivo.id) || barridoMasivoActivo}
@@ -1625,7 +1485,7 @@ export function CrawlerView({
                     <button
                       key={gradus}
                       type="button"
-                      onClick={() => setGradusActivo(gradus)}
+                      disabled={barridoMasivoActivo||enPausa} onClick={() => setGradusActivo(gradus)}
                       className={`rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
                         gradusActivo === gradus
                           ? 'bg-white text-[#17261F] shadow-xs'

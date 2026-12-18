@@ -1,14 +1,14 @@
 # ============================================================================
-# AUX 8.1-beta.1 · SYSTEMD SERVICE (aux.ask-jeeves.pro en Excalibur)
+# Ask-Jeeves Crawler 2.0.0 · SYSTEMD SERVICE (aux.ask-jeeves.pro en Excalibur)
 # ============================================================================
-# Timestamp        : 2026-12-17
-# Version          : 8.1-beta.1
+# Timestamp        : 2026-12-18
+# Version          : 2.0.0
 # Author & Credits : https://www.alawise.es/1-s
 # License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
 # ============================================================================
 
 [Unit]
-Description=Ask-Jeeves Crawler #01 (AUX 8.1-beta.1) on aux.ask-jeeves.pro
+Description=Ask-Jeeves Crawler v2.0.0 on aux.ask-jeeves.pro
 After=network-online.target
 Wants=network-online.target
 
@@ -17,10 +17,14 @@ Type=simple
 WorkingDirectory=/opt/aux-ask-jeeves
 EnvironmentFile=-/opt/aux-ask-jeeves/.env
 Environment=NODE_ENV=production
+Environment=AUX_BIND_HOST=127.0.0.1
 Environment=PORT=3000
 Environment=VITE_AUX_EDITION=standalone
 Environment=PUBLIC_CRAWLER_ORIGIN=https://aux.ask-jeeves.pro
-ExecStart=/opt/aux-ask-jeeves/node_modules/.bin/tsx server.ts
+DynamicUser=yes
+StateDirectory=aux-ask-jeeves
+Environment=AUX_STATE_DIR=/var/lib/aux-ask-jeeves
+ExecStart=/usr/bin/node --import tsx server.ts
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true

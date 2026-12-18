@@ -1,12 +1,12 @@
 {
   "_comment": "============================================================================",
-  "_title": "AUX 8.1-beta.1 · CONFIGURACION MAESTRA DOCUMENTADA (aux.ask-jeeves.pro)",
+  "_title": "Ask-Jeeves Crawler 2.0.0 · CONFIGURACION MAESTRA DOCUMENTADA (aux.ask-jeeves.pro)",
   "_metadata": {
-    "Timestamp": "2026-12-17",
-    "Version": "8.1-beta.1",
+    "Timestamp": "2026-12-18",
+    "Version": "2.0.0",
     "Author & Credits": "https://www.alawise.es/1-s",
     "License": "CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0",
-    "Repository": "https://github.com/1wise/aux.1-s.es",
+    "Repository": "https://github.com/1wise/aux.ask-jeeves.pro",
     "Description": "Fuente unica de verdad para todos los parametros operativos del rastreador AUX, los motores AI de Ask-Jeeves (Crawler URL AI e iPXE Cookmaster AI), las cotas de seguridad y el despliegue en produccion. Edita aqui los valores y reinicia el servidor."
   },
   "edition": {
@@ -36,8 +36,8 @@
     "tec_portal": "https://tec.1-s.es/",
     "service_id": "aux-ask-jeeves-crawler",
     "crawler_rank": "01",
-    "product_name": "AUX Crawler · Ask-Jeeves #01",
-    "tagline": "Ask-Jeeves Crawler #01 — AI Universal OS & Media Discovery & iPXE CookMaster."
+    "product_name": "Ask-Jeeves Crawler",
+    "tagline": "Ask-Jeeves Crawler — AI Universal OS & Media Discovery & iPXE CookMaster."
   },
   "server": {
     "_docs": {
@@ -77,14 +77,14 @@
       "ui_initial_visible_rows": "Numero inicial de filas renderizadas en la tabla del rastreador para mantener fluidez con 7000+ referencias.",
       "ui_rows_page_step": "Numero de filas adicionales cargadas por cada pulsacion en 'Load more'."
     },
-    "user_agent": "AUX-Crawler/8.1-beta.1 (+https://aux.ask-jeeves.pro)",
+    "user_agent": "Ask-Jeeves-Crawler/2.0.0 (+https://aux.ask-jeeves.pro)",
     "request_timeout_ms": 10000,
     "max_response_bytes": 16777216,
     "max_redirect_hops": 5,
     "max_sources_per_batch": 12,
     "max_catalog_entries_per_chunk": 25,
     "catalog_concurrency": 6,
-    "default_depth_level": 2,
+    "default_depth_level": 3,
     "discover_variants_by_default": true,
     "api_catalog_default_limit": 50,
     "api_catalog_max_limit": 1000,
@@ -143,9 +143,9 @@
       "default_profile": "Perfil inicial de ejecucion: siempre 'local' (solo modelos propios de 1wise · Excalibur por defecto).",
       "default_local_model_id": "Modelo local predeterminado en el perfil 1wise · Excalibur.",
       "default_api_family_id": "Familia API seleccionada inicialmente si el usuario decide optar por Origin API (Insert Coin).",
-      "local_gateway_url": "Pasarela HTTPS de Excalibur (sobrescribible con ASK_JEEVES_GATEWAY_URL).",
+      "local_gateway_url": "Ruta HTTPS fija de Excalibur. Requiere autenticación Basic por petición.",
       "local_gateway_env_var": "Variable de entorno opcional en servidor para URL de pasarela local/Excalibur.",
-      "local_gateway_token_env_var": "Variable de entorno opcional de autorizacion Bearer hacia la pasarela Excalibur.",
+      "local_gateway_token_env_var": "Variable antigua sin uso en la pasarela Basic.",
       "context_window_tokens": "Ventana de contexto inicial en tokens segun servicio de ask-jeeves.pro (8096).",
       "min_context_tokens": "Ventana minima configurable en tokens para proveedores Origin API.",
       "max_context_tokens_cap": "Ventana maxima configurable en tokens para proveedores Origin API.",

@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * AUX 8.1-beta.1 · PANEL DE PUBLICACIÓN Y API (`aux.ask-jeeves.pro`)
+ * Ask-Jeeves Crawler 2.0.0 · PANEL DE PUBLICACIÓN Y API (`aux.ask-jeeves.pro`)
  * ============================================================================
- * Timestamp        : 2026-12-17
- * Version          : 8.1-beta.1
+ * Timestamp: 2026-12-18
+ * Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
@@ -15,7 +15,7 @@
  *   listas para producción (Caddy, Nginx, systemd y despliegue autónomo).
  *
  * Léxico 1wise (Castellano · Latín · Griego):
- *   - pharos       (gr. φάρος, insignia) : ficha de publicación Ask-Jeeves #01
+ *   - pharos       (gr. φάρος, insignia) : ficha de publicación Ask-Jeeves Crawler 2.0.0
  *   - via          (lat. ruta)           : endpoint REST público probado en vivo
  *   - codexConfig  (lat. plantilla)      : configuración de despliegue seleccionada
  *   - chronosMs    (gr. χρόνος, tiempo)  : latencia medida en milisegundos
@@ -88,7 +88,7 @@ const VIAS_PRUEBA_API: RutaPruebaApi[] = [
     id: 'manifest',
     metodo: 'GET',
     ruta: '/api/crawler/manifest',
-    resumen: 'Ask-Jeeves Crawler #01 capability manifest, coverage breakdown, and safety contract.',
+    resumen: 'Ask-Jeeves Crawler capability manifest, coverage breakdown, and safety contract.',
   },
   {
     id: 'catalog',
@@ -168,7 +168,7 @@ export function AskJeevesPublishPanel({
         datos = JSON.parse(texto);
       } catch {
         throw new Error(
-          `Endpoint ${via.ruta} returned non-JSON HTTP ${resp.status}. Ensure the AUX Node server (npm start / node server.ts) is running.`,
+          `Endpoint ${via.ruta} returned non-JSON HTTP ${resp.status}. Ensure the AUX Node server (npm start) is running.`,
         );
       }
       setRespuestaViva({
@@ -189,7 +189,8 @@ export function AskJeevesPublishPanel({
       schema: 'ask-jeeves-deploy-pack-v1',
       domain: PHAROS_ASK_JEEVES.dominio,
       origin: PHAROS_ASK_JEEVES.origen,
-      version: catalogVersion,
+      version: PHAROS_ASK_JEEVES.version,
+      catalog_version: catalogVersion,
       exported_at: new Date().toISOString(),
       dns: {
         record_type: 'A / AAAA (or CNAME to hosting edge)',
@@ -215,7 +216,7 @@ export function AskJeevesPublishPanel({
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8EDE9] pb-4">
           <div className="max-w-2xl">
             <p className="text-xs font-medium text-[#28523D]">
-              Ask-Jeeves Crawler #01 · {PHAROS_ASK_JEEVES.dominio} · AUX {catalogVersion}
+              Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version} · {PHAROS_ASK_JEEVES.dominio} · Catálogo AUX {catalogVersion}
             </p>
             <h2 className="mt-1 text-lg font-semibold tracking-tight text-[#17261F]">
               Standalone Crawler Publication for aux.ask-jeeves.pro
@@ -406,7 +407,7 @@ export function AskJeevesPublishPanel({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <FileCode2 className="h-4 w-4 text-[#28523D]" aria-hidden="true" />
-                <h4 className="text-xs font-semibold text-[#17261F]">Direct Project Artifacts (AUX {catalogVersion})</h4>
+                <h4 className="text-xs font-semibold text-[#17261F]">Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version}</h4>
               </div>
               <span className="font-mono text-[11px] text-[#53645B]">{totalResources} entries</span>
             </div>
@@ -668,7 +669,7 @@ export function AskJeevesPublishPanel({
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
           </span>
-          <span className="font-mono text-[11px]">Ask-Jeeves Crawler #01 · 1wise / AUX {catalogVersion}</span>
+          <span className="font-mono text-[11px]">Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version} · Catálogo AUX {catalogVersion}</span>
         </div>
       </section>
     </div>

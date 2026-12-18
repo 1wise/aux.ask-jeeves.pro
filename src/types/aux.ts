@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 — Tipos y Contratos del Dominio (SCHEMA-8 / PASCDE 24-bit)
+ * Ask-Jeeves Crawler 2.0.0 — Tipos y Contratos del Dominio (SCHEMA-8 / PASCDE 24-bit)
  * ----------------------------------------------------------------------------
- * Timestamp: 2026-11-28 | Version: 8.0.1-beta.9
+ * Timestamp: 2026-12-18 | Version: 2.0.0
  * Author & Credits: https://www.alawise.es/1-s
  * License: CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
@@ -68,6 +68,7 @@ export interface BootEvidence {
  * observaciones de solo lectura (A, S) y su máscara de conocimiento.
  */
 export interface CatalogEntry {
+  parent_entry_id?: string;
   id: string;
   name: string;
   family: string;
@@ -342,6 +343,7 @@ export interface CatalogSweepItemResult {
   size_bytes: number | null;
   index_url?: string | null;
   index_links_scanned: number;
+  index_warning?: string;
   checksums_found: number;
   discovered_sha256: string | null;
   variants: DiscoveredVariant[];

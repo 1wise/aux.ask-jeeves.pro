@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 — Generador y Validador de Perfiles de Instalación OS
+ * Ask-Jeeves Crawler 2.0.0 — Generador y Validador de Perfiles de Instalación OS
  * ----------------------------------------------------------------------------
- * Timestamp: 2026-11-28 | Version: 8.0.1-beta.9
+ * Timestamp: 2026-12-18 | Version: 2.0.0
  * Author & Credits: https://www.alawise.es/1-s
  * License: CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *

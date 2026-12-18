@@ -1,6 +1,8 @@
 {
-  "name": "aux — Netboot, ISO & Assistance Workbench",
-  "description": "Web console for AUX 8.0.0-beta.5 (aux.1-s.es): 24-bit RASCDE catalog policy matrix, OS profile & installer builder, structured iPXE netboot recipes, and systems assistance workbench.",
+  "name": "Ask-Jeeves Crawler v2.0.0",
+  "description": "Independent OS, ISO and netboot crawler for aux.ask-jeeves.pro. Resumable catalog sweeps, link checks, discovery and Ask-Jeeves integration.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

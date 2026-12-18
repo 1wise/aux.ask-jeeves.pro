@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 · PANEL GENERAL DEL ESPACIO DE TRABAJO (WORKSPACE)
+ * Ask-Jeeves Crawler 2.0.0 · PANEL GENERAL DEL ESPACIO DE TRABAJO (WORKSPACE)
  * ============================================================================
- * Timestamp        : 2026-11-28
- * Version          : 8.0.1-beta.9
+ * Timestamp: 2026-12-18
+ * Version: 2.0.0
  * Author & Credits : https://www.alawise.es/1-s
  * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
@@ -118,7 +118,7 @@ export function WorkspaceView({
     <div className="space-y-8">
       <section className="border-b border-[#D7DFD8] pb-7">
         <p className="text-xs font-medium tracking-wide text-[#53645B]">
-          AUX {version} · Suite for Media Preparation, Netboot Replication & System Assistance
+          AUX Assist Suite · Catálogo {version} · Suite for Media Preparation, Netboot Replication & System Assistance
         </p>
         <h1 className="mt-2 max-w-3xl text-3xl font-bold tracking-[-0.02em] text-[#17261F] sm:text-4xl">
           Unified control for the upstream crawler, PASCDE policies, OS profiles, and netboot recipes.
@@ -202,7 +202,7 @@ export function WorkspaceView({
                 <span className="font-mono">auxlib/catalog_sources.py · catalog_audit.py · catalog_repair.py</span>
               </div>
               <h3 className="mt-2 text-base font-semibold text-[#17261F]">
-                AUX {version} Full-Catalog Crawler &amp; Variant Studio ({entries.length} Resources)
+                Catálogo AUX {version} · Full-Catalog Crawler &amp; Variant Studio ({entries.length} Resources)
               </h3>
               <p className="mt-1 text-sm leading-relaxed text-[#53645B]">
                 Sweep all {entries.length} catalog resources and 46 declared sources at C:0–C:3 depth, automatically

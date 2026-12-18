@@ -1,14 +1,14 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 — Servidor Express y Pasarela Segura del Rastreador
+ * Ask-Jeeves Crawler 2.0.0 — Servidor Express y Pasarela Segura del Rastreador
  * ----------------------------------------------------------------------------
- * Timestamp: 2026-11-28 | Version: 8.0.1-beta.9
+ * Timestamp: 2026-12-18 | Version: 2.0.0
  * Author & Credits: https://www.alawise.es/1-s
  * License: CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
  * Propósito:
  *   Sirve la SPA React (vía `vite.middlewares` en desarrollo y `dist/` en
- *   producción) junto a la API REST del rastreador AUX 8.0.1-beta.9:
+ *   producción) junto a la API REST del rastreador Ask-Jeeves Crawler 2.0.0:
  *     - `GET  /api/crawler/sources`: catálogo de 46 fuentes y 71 ranuras.
  *     - `POST /api/crawler/run`: ejecución en vivo (lotes 1..6) niveles C:0–C:3.
  *     - `POST /api/crawler/probe-candidate`: verificador `catalog_repair`.
@@ -34,6 +34,7 @@
  */
 
 import 'dotenv/config';
+import {barrer,preguntar} from './quick/lib/server.ts';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -226,7 +227,8 @@ const POLITICA_REGISTRO_AUX: PoliticaRegistroAux = {
   max_menu_records: Math.max(100, auxConfig.registry?.max_menu_records ?? 2000),
 };
 
-const rutaArchivoRegistro = path.resolve(directorioRaiz, POLITICA_REGISTRO_AUX.storage_file);
+// systemd supplies a dedicated writable state directory when the code tree is read-only.
+const rutaArchivoRegistro = path.resolve(process.env.AUX_STATE_DIR || directorioRaiz, POLITICA_REGISTRO_AUX.storage_file);
 
 function cargarTabulariumDisco(): EstadoTabularium {
   try {
@@ -252,9 +254,12 @@ function cargarTabulariumDisco(): EstadoTabularium {
 let tabulariumAux: EstadoTabularium = cargarTabulariumDisco();
 
 function persistirTabulariumDisco(): void {
+  // Fixture requests must never pollute a deployed audit log.
+  if(process.env.NODE_TEST_CONTEXT)return
   try {
     fs.mkdirSync(path.dirname(rutaArchivoRegistro), { recursive: true });
-    fs.writeFileSync(rutaArchivoRegistro, JSON.stringify(tabulariumAux, null, 2), 'utf-8');
+    fs.writeFileSync(rutaArchivoRegistro+'.tmp', JSON.stringify(tabulariumAux), {mode:0o600});
+    fs.renameSync(rutaArchivoRegistro+'.tmp',rutaArchivoRegistro);
   } catch {
     // Mantiene la copia en memoria si el sistema de archivos es de solo lectura
   }
@@ -309,9 +314,6 @@ function obtenerClienteIa(): GoogleGenAI | null {
 /** Construye la ficha pública del catálogo de modelos (`ask-jeeves.pro` v0.1.7) sin exponer secretos. */
 function construirRespuestaCatalogoModelos() {
   const mc = auxConfig.model_catalog;
-  const urlPasarela = (
-    process.env[mc.local_gateway_env_var]?.trim() || mc.local_gateway_url
-  ).trim();
   return {
     version: mc.version,
     source_url: mc.source_url,
@@ -336,9 +338,10 @@ function construirRespuestaCatalogoModelos() {
     auto_engine_switch: mc.auto_engine_switch,
     service_policy: mc.service_policy,
     local_gateway: {
-      url: urlPasarela,
+      url: mc.local_gateway_url,
       env_var: mc.local_gateway_env_var,
-      token_configured: Boolean(obtenerClaveProveedor(mc.local_gateway_token_env_var)),
+      token_configured: false,
+      auth_scheme: 'Basic',
     },
     local_models: mc.local_models,
     api_providers: mc.api_providers.map((p) => ({
@@ -363,7 +366,7 @@ const mapaCatalogoPorId = new Map<string, CatalogEntry>(
   paqueteCatalogo.entries.map((codex) => [codex.id, codex]),
 );
 const urlsCatalogoConocidas = new Set<string>(
-  paqueteCatalogo.entries.map((codex) => codex.original_url.trim().toLowerCase()).filter(Boolean),
+  paqueteCatalogo.entries.map((codex) => codex.original_url.trim()).filter(Boolean),
 );
 const nombresCatalogoConocidos = new Set<string>(
   paqueteCatalogo.entries
@@ -403,7 +406,7 @@ const PUERTO_SERVIDOR =
   Number(process.env.PORT) > 0 ? Number(process.env.PORT) : auxConfig.server.default_port;
 
 /** Interfaz de escucha del servidor Express (desde `aux.config.json`). */
-const HOST_ESCUCHA = auxConfig.server.bind_host || '0.0.0.0';
+const HOST_ESCUCHA = process.env.AUX_BIND_HOST || auxConfig.server.bind_host || '0.0.0.0';
 
 /** Origen público anunciado en manifiestos y robots.txt del rastreador independiente. */
 const ORIGEN_PUBLICO_CRAWLER = (
@@ -412,7 +415,7 @@ const ORIGEN_PUBLICO_CRAWLER = (
   PHAROS_ASK_JEEVES.origen
 ).replace(/\/$/, '');
 
-/** Precalcula cobertura por ecosistema y familias para el manifiesto público Ask-Jeeves #01. */
+/** Precalcula cobertura por ecosistema y familias para el manifiesto público Ask-Jeeves Crawler. */
 const totalFamiliasCatalogo = new Set(paqueteCatalogo.entries.map((e) => e.family)).size;
 const coberturaPorCategoria = paqueteCatalogo.entries.reduce<Record<string, number>>((acum, codex) => {
   const cat = clasificarCategoriaRecurso(codex);
@@ -482,20 +485,11 @@ async function peticionAcotadaSegura(
       cabeceras.Range = `bytes=0-${auxConfig.crawler.range_probe_bytes}`;
     }
 
-    const controladorAbort = new AbortController();
-    const temporizador = setTimeout(() => controladorAbort.abort(), CHRONOS_LIMITE_PETICION_MS);
-
-    let respuesta: Response;
-    try {
-      respuesta = await fetch(urlValidada.toString(), {
-        method: opciones.method,
-        headers: cabeceras,
-        redirect: 'manual',
-        signal: controladorAbort.signal,
-      });
-    } finally {
-      clearTimeout(temporizador);
-    }
+    // Keep the deadline alive until the last metadata byte arrives.
+    const respuesta = await fetch(urlValidada.toString(), {
+      method: opciones.method, headers: cabeceras, redirect: 'manual',
+      signal: AbortSignal.timeout(CHRONOS_LIMITE_PETICION_MS),
+    });
 
     // Gestión manual de redirecciones HTTP 3xx
     if (respuesta.status >= 300 && respuesta.status < 400) {
@@ -1178,6 +1172,9 @@ async function ejecutarRastreoEntradaCatalogo(
   let sha256Descubierto: string | null = null;
   let variantes: DiscoveredVariant[] = [];
   let urlIndiceUsada: string | null = urlIndicePlaneada;
+  let index_warning:string|undefined
+  const maxVariants=256
+
 
   // Fases C:2 y C:3 — Inspección del directorio/índice padre para descubrir variantes hermanas
   if (nivel >= 2 && descubrirVariantes && urlIndicePlaneada) {
@@ -1187,6 +1184,8 @@ async function ejecutarRastreoEntradaCatalogo(
         allowedHosts: anfitrionesPermitidos,
       });
       urlIndiceUsada = respIndice.finalUrl;
+      if(!respIndice.text||respIndice.status<200||respIndice.status>=300)index_warning='Índice sin datos · HTTP '+respIndice.status
+
 
       if (respIndice.status >= 200 && respIndice.status < 300 && respIndice.text) {
         const elementosBrutos = analizarIndiceGenerico(
@@ -1236,7 +1235,13 @@ async function ejecutarRastreoEntradaCatalogo(
           nombresCatalogoConocidos,
           tablaKryptos,
           respIndice.finalUrl,
+          maxVariants+1,
         );
+        if(variantes.length>maxVariants){
+          variantes.length=maxVariants
+          index_warning='Índice parcial · límite de '+maxVariants+' variantes'
+        }
+
 
         // Nivel C:3 — Verifica mediante HEAD hasta N variantes nuevas descubiertas (según aux.config.json)
         if (nivel === 3 && variantes.length > 0) {
@@ -1258,11 +1263,25 @@ async function ejecutarRastreoEntradaCatalogo(
           }
         }
       }
-    } catch {
-      // Fallo al leer directorio padre (ej. 403 Directory Listing Forbidden): se conserva la sonda principal
+    } catch (error) {
+      // An inaccessible directory does not mean the binary has disappeared.
+      index_warning=error instanceof Error?error.message:'Índice no disponible'
     }
   }
 
+  // Some publishers block directory browsing but expose a separate checksum file.
+  if(nivel>=2 && descubrirVariantes && !sha256Descubierto && codex.checksum_source?.startsWith('https://') &&
+      codex.checksum_source!==urlIndiceUsada && segmentoFinalOrig){
+    try{
+      const sums=await peticionAcotadaSegura(codex.checksum_source,{method:'GET',allowedHosts:anfitrionesPermitidos})
+      if(sums.status===200){
+        const table=parseSha256Sums(sums.text)
+        sha256Descubierto=table.get(segmentoFinalOrig)||null
+        for(const [name,hash] of table)tablaKryptos.set(name,hash)
+        for(const v of variantes)if(!v.sha256&&table.has(v.filename))v.sha256=table.get(v.filename)!
+      }
+    }catch{ /* The link result is independent of optional manifest availability. */ }
+  }
   const nuevasVariantes = variantes.filter((v) => !v.already_in_catalog).length;
   const resumen =
     estadoFinal === 'reachable'
@@ -1289,6 +1308,7 @@ async function ejecutarRastreoEntradaCatalogo(
     content_type: tipoContenido,
     size_bytes: tamanoBytes,
     index_url: urlIndiceUsada,
+    index_warning,
     index_links_scanned: enlacesEscaneados,
     checksums_found: tablaKryptos.size,
     discovered_sha256: sha256Descubierto,
@@ -1299,8 +1319,14 @@ async function ejecutarRastreoEntradaCatalogo(
   };
 }
 
+// The second pass verifies every unique candidate once, including candidates beyond the preview limit.
+export async function inspect(codex:CatalogEntry,nivel:CrawlerLevel,descubrir:boolean,diferir:boolean){
+  const r=await ejecutarRastreoEntradaCatalogo(codex,diferir&&nivel===3?2:nivel,descubrir)
+  return {...r,level:nivel}
+}
+
 /** Ejecutor de tareas asíncronas con concurrencia acotada para barridos rápidos. */
-async function ejecutarConConcurrencia<T, R>(
+export async function ejecutarConConcurrencia<T, R>(
   elementos: T[],
   concurrenciaMaxima: number,
   trabajador: (elemento: T) => Promise<R>,
@@ -1355,7 +1381,9 @@ async function iniciarServidorAux() {
       service: PHAROS_ASK_JEEVES.identificadorServicio,
       product: PHAROS_ASK_JEEVES.nombreProducto,
       domain: PHAROS_ASK_JEEVES.dominio,
-      version: paqueteCatalogo.version,
+      version: PHAROS_ASK_JEEVES.version,
+      crawler_version: PHAROS_ASK_JEEVES.version,
+      catalog_version: paqueteCatalogo.version,
       catalog_resources: paqueteCatalogo.entries.length,
       catalog_families: totalFamiliasCatalogo,
       declared_sources: paqueteRastreador.download_sources.length,
@@ -1389,7 +1417,9 @@ async function iniciarServidorAux() {
         aux_project: PHAROS_ASK_JEEVES.origenAuxOficial,
         credits: 'https://www.alawise.es/1-s',
       },
-      version: paqueteCatalogo.version,
+      version: PHAROS_ASK_JEEVES.version,
+      crawler_version: PHAROS_ASK_JEEVES.version,
+      catalog_version: paqueteCatalogo.version,
       updated_at: paqueteCatalogo.updated_at,
       weekly_proposal: paqueteCatalogo.weekly_proposal
         ? {
@@ -1416,7 +1446,9 @@ async function iniciarServidorAux() {
         blocks_private_and_loopback_ips: auxConfig.security.block_private_and_loopback_ips,
       },
       ai_engine: {
-        available: Boolean(obtenerClienteIa()),
+        available: auxConfig.ai_engine.enabled && auxConfig.model_catalog.local_models.length > 0,
+        availability_scope: 'configured_only',
+        local_auth: 'Basic',
         endpoint: '/api/ai/ask',
         models_endpoint: '/api/ai/models',
         model_catalog_version: auxConfig.model_catalog.version,
@@ -1427,7 +1459,7 @@ async function iniciarServidorAux() {
         { method: 'GET', path: '/api/health', description: 'Service liveness & catalog counts' },
         { method: 'GET', path: '/api/config', description: 'Documented runtime configuration (aux.config.json, no secrets)' },
         { method: 'GET', path: '/api/ai/models', description: 'Ask-Jeeves PRO v0.1.7 model integration catalog (1wise Excalibur + 7 Origin APIs)' },
-        { method: 'GET', path: '/api/crawler/manifest', description: 'Ask-Jeeves Crawler #01 capability manifest' },
+        { method: 'GET', path: '/api/crawler/manifest', description: 'Ask-Jeeves Crawler capability manifest' },
         { method: 'GET', path: '/api/crawler/catalog', description: 'Paginated filterable catalog feed (?category=&family=&q=&limit=&offset=)' },
         { method: 'GET', path: '/api/crawler/sources', description: 'Declared upstream download sources and regex slots' },
         { method: 'POST', path: '/api/ai/ask', description: 'Catalog-grounded Ask-Jeeves AI discovery & iPXE Cookmaster' },
@@ -1488,6 +1520,7 @@ async function iniciarServidorAux() {
 
     res.json({
       schema: 'aux-catalog-v8',
+      crawler_version: PHAROS_ASK_JEEVES.version,
       version: paqueteCatalogo.version,
       domain: PHAROS_ASK_JEEVES.dominio,
       total: filtradas.length,
@@ -1642,6 +1675,9 @@ async function iniciarServidorAux() {
         ? buildEffectiveAllowedHosts(emparejamiento.source)
         : undefined;
 
+      if(!anfitrionesPermitidos?.length){
+        res.status(400).json({error:'La URL debe coincidir con una fuente declarada.'});return
+      }
       validatePublicCrawlUrl(urlPublica.toString(), anfitrionesPermitidos);
       const sonda = await pharosSondearCabecera(urlPublica.toString(), anfitrionesPermitidos);
       const esHtml = sonda.contentType.toLowerCase().includes('text/html');
@@ -1710,6 +1746,8 @@ async function iniciarServidorAux() {
     try {
       const cuerpo = req.body as {
         entryIds?: unknown;
+        targets?: Array<{id:string,url:string,parent?:string}>;
+        verifyInSecondPass?: boolean;
         level?: unknown;
         discoverVariants?: unknown;
       };
@@ -1735,7 +1773,24 @@ async function iniciarServidorAux() {
         idsUnicos,
         LIMES_CONCURRENCIA_CATALOGO,
         async (idEntrada): Promise<CatalogSweepItemResult> => {
-          const codex = mapaCatalogoPorId.get(idEntrada);
+          const t=Array.isArray(cuerpo.targets)?cuerpo.targets.find(x=>x?.id===idEntrada):undefined
+          let codex=mapaCatalogoPorId.get(idEntrada)
+          if(t&&t.url!==codex?.original_url){
+            // Only the installed seed may grant access to a publisher. Never trust client allowlists.
+            const parent=codex||mapaCatalogoPorId.get(t.parent||'')
+            codex=undefined
+            if(parent&&typeof t.url==='string'&&t.url.startsWith('https://')&&t.url.length<=4096){
+              try{
+                const hosts=construirAnfitrionesCatalogo(parent,paqueteRastreador.download_sources)
+                const u=validatePublicCrawlUrl(t.url,hosts)
+                const name=u.pathname.split('/').pop()||''
+                if(hosts.includes(u.hostname)&&esArtefactoDescargable(name)&&!u.hash){
+                  codex={...parent,id:idEntrada,name,original_url:u.href,kind:'installer',artifact_type:'iso',
+                    checksum_source:'',size_bytes:0,sha256:'',source_index:new URL('./',u).href}
+                }
+              }catch{ /* Refuse this row without dropping the rest of the batch. */ }
+            }
+          }
           if (!codex) {
             return {
               entry_id: idEntrada,
@@ -1754,15 +1809,11 @@ async function iniciarServidorAux() {
               discovered_sha256: null,
               variants: [],
               new_variants_count: 0,
-              summary: `Unknown catalog entry "${idEntrada}" (server-side lookup only).`,
-              error: `Unknown catalog entry "${idEntrada}".`,
+              summary: "Entrada desconocida o URL fuera de los dominios autorizados.",
+              error: "Unknown entry or URL outside the approved publisher list.",
             };
           }
-          return ejecutarRastreoEntradaCatalogo(
-            codex,
-            nivelSolicitado as CrawlerLevel,
-            descubrirVariantes,
-          );
+          return inspect(codex,nivelSolicitado as CrawlerLevel,descubrirVariantes,cuerpo.verifyInSecondPass===true)
         },
       );
 
@@ -1784,7 +1835,7 @@ async function iniciarServidorAux() {
         }
       }
 
-      res.json({ version: paqueteCatalogo.version, results: resultados });
+      res.json({ version: paqueteCatalogo.version, crawler_version: PHAROS_ASK_JEEVES.version, results: resultados });
     } catch (errorRuta) {
       res.status(500).json({
         error: errorRuta instanceof Error ? errorRuta.message : 'Catalog sweep failed.',
@@ -1797,6 +1848,11 @@ async function iniciarServidorAux() {
   //   - `local`: 1wise · Excalibur (6 modelos GGUF vía pasarela server-side)
   //   - `proveedor`: API de origen (7 familias: GPT, Gemini, Grok, Claude, Mistral, DeepSeek, Qwen)
   aplicacion.post('/api/ai/ask', async (req, res) => {
+    // Require an intentional same-origin JSON request before contacting the laboratory.
+    if (!req.is('application/json') || req.get('Sec-Fetch-Site') === 'cross-site') {
+      res.status(403).json({ error: 'Se requiere JSON desde el propio sitio.' });
+      return;
+    }
     const chronosInicio = Date.now();
     const cuerpo = req.body as {
       query?: unknown;
@@ -1939,7 +1995,7 @@ async function iniciarServidorAux() {
         : [];
 
     const instruccionSistema = [
-      `You are the Ask-Jeeves AI Engine suite on aux.ask-jeeves.pro (AUX ${paqueteCatalogo.version}), providing two flagship engines: "Crawler URL AI" (crawler-url) and "iPXE Cookmaster AI" (ipxe-cookmaster), plus Catalog Advisor (recommend).`,
+      `You are the Ask-Jeeves AI Engine suite on aux.ask-jeeves.pro (AUX catalog ${paqueteCatalogo.version}), providing two flagship engines: "Crawler URL AI" (crawler-url) and "iPXE Cookmaster AI" (ipxe-cookmaster), plus Catalog Advisor (recommend).`,
       'Reply in the same language as the user query (English or Spanish). Keep the answer concise, technical, and practical (3-6 sentences max).',
       'STRICT GROUNDING RULE: Only recommend entry_id values that appear verbatim in the provided JSON candidate list. Never invent entry_ids, URLs, or versions.',
       `Current active engine: "${modoActivo}".`,
@@ -2028,71 +2084,89 @@ async function iniciarServidorAux() {
           typeof cuerpo?.model_id === 'string' && cuerpo.model_id.trim()
             ? cuerpo.model_id.trim()
             : mc.default_local_model_id;
-        const modeloLocal =
-          mc.local_models.find((m) => m.id === modeloIdSolicitado) || mc.local_models[0];
-
-        const urlPasarela = (
-          process.env[mc.local_gateway_env_var]?.trim() || mc.local_gateway_url
-        ).trim();
-        const urlValidada = new URL(urlPasarela);
-        if (urlValidada.protocol !== 'https:' && urlValidada.protocol !== 'http:') {
-          res.status(400).json({ error: 'Invalid Excalibur gateway URL protocol.' });
+        const modeloLocal = mc.local_models.find((m) => m.id === modeloIdSolicitado);
+        if (!modeloLocal) {
+          res.status(400).json({ error: 'Identificador local desconocido.' });
           return;
         }
-        // Protege frente a SSRF si apunta a hosts no locales
-        if (urlValidada.hostname !== '127.0.0.1' && urlValidada.hostname !== 'localhost') {
-          await custosVerificarDnsPublico(urlValidada.hostname);
+        // Never forward the caller's lab credentials to a configurable or redirected host.
+        const destino = (process.env[mc.local_gateway_env_var]?.trim() || mc.local_gateway_url).trim();
+        if (destino !== 'https://ask-jeeves.pro/api/jeeves/consultar') {
+          res.status(503).json({ error: 'Revisa ASK_JEEVES_GATEWAY_URL. El laboratorio necesita la ruta HTTPS de Jeeves.' });
+          return;
         }
-
-        const cabecerasExcalibur: Record<string, string> = {
-          'Content-Type': 'application/json',
-          'X-Jeeves': '1',
-          'User-Agent': AGENTE_USUARIO_AUX,
-        };
-        const tokenExcalibur = obtenerClaveProveedor(mc.local_gateway_token_env_var);
-        if (tokenExcalibur) {
-          cabecerasExcalibur.Authorization = `Bearer ${tokenExcalibur}`;
+        const autor = req.get('Authorization') || '';
+        res.set('Cache-Control', 'private, no-store');
+        if (!/^Basic [A-Za-z0-9+/]{4,2048}={0,2}$/i.test(autor)) {
+          res.set('WWW-Authenticate', 'Basic realm="Ask Jeeves PRO", charset="UTF-8"');
+          res.status(401).json({ error: 'Acceso Basic del laboratorio necesario.' });
+          return;
         }
-
+        await custosVerificarDnsPublico('ask-jeeves.pro');
+        // The local gateway caps its context at 8,096 tokens and tokenizes the full template.
+        // Reserve space for the question and answer. Never send the entire candidate pool.
+        const breves = resumenCandidatos.slice(0, 8);
+        const bases = recetasReferencia.filter((r) => r.commands.length < 1400).slice(0, 3);
+        const material = () => JSON.stringify({ candidates: breves, reference_ipxe_recipes: bases });
+        while (Buffer.byteLength(material()) > 4800 && (breves.length || bases.length)) {
+          if (breves.length > 2 || !bases.length) breves.pop();
+          else bases.pop();
+        }
         const controlador = new AbortController();
-        const temporizador = setTimeout(
-          () => controlador.abort(),
-          auxConfig.ai_engine.request_timeout_ms,
-        );
+        const temporizador = setTimeout(() => controlador.abort(), 720000);
         let respExcalibur: Response;
+        let datosExcalibur: { respuesta?: string; error?: string } = {};
         try {
-          respExcalibur = await fetch(urlValidada.toString(), {
+          respExcalibur = await fetch(destino, {
             method: 'POST',
-            headers: cabecerasExcalibur,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Jeeves': '1',
+              'User-Agent': AGENTE_USUARIO_AUX,
+              Authorization: autor,
+            },
             redirect: 'error',
             signal: controlador.signal,
             body: JSON.stringify({
               modelo: modeloLocal.id,
               pregunta: `${instruccionSistema}\n\nUser request (${modoActivo}): ${consulta}`,
-              contexto: cargaEntradaJson,
+              contexto: material(),
               cronista: false,
-              jeeves: true,
-              salida: maxSalidaTokens,
+              jeeves: false,
+              salida: Math.min(maxSalidaTokens, 2048),
               hilo: [],
             }),
           });
+          if (respExcalibur.status === 401) {
+            res.set('WWW-Authenticate', 'Basic realm="Ask Jeeves PRO", charset="UTF-8"');
+          }
+          const txt = await respExcalibur.text();
+          if (txt.length < 262144) {
+            try {
+              const obj = JSON.parse(txt);
+              if (obj && typeof obj.respuesta === 'string') datosExcalibur.respuesta = obj.respuesta.trim();
+              if (obj && typeof obj.error === 'string') datosExcalibur.error = obj.error.slice(0, 260);
+            } catch {
+              // Nginx may return HTML on authentication or proxy errors.
+            }
+          }
+        } catch {
+          res.status(controlador.signal.aborted ? 504 : 502).json({
+            error: controlador.signal.aborted ? 'Jeeves ha agotado la espera.' : 'No se pudo conectar con Jeeves por HTTPS.',
+          });
+          return;
         } finally {
           clearTimeout(temporizador);
         }
-
-        const datosExcalibur = (await respExcalibur.json().catch(() => ({}))) as {
-          respuesta?: string;
-          error?: string;
-        };
 
         if (!respExcalibur.ok || !datosExcalibur.respuesta) {
           const detalle =
             datosExcalibur.error ||
             (respExcalibur.status === 401 || respExcalibur.status === 403
-              ? `1wise · Excalibur gateway (${urlValidada.hostname}) returned HTTP ${respExcalibur.status} (laboratory access required). Configure ${mc.local_gateway_token_env_var} on the server or opt in to Origin API.`
+              ? 'Revisa el acceso Basic al laboratorio Ask Jeeves PRO.'
               : respExcalibur.status === 429
                 ? '1wise · Excalibur is currently busy. Please retry shortly.'
-                : `1wise · Excalibur gateway returned HTTP ${respExcalibur.status}.`);
+                : `Jeeves devolvió HTTP ${respExcalibur.status} sin el campo respuesta válido.`);
           res.status(respExcalibur.status >= 400 ? respExcalibur.status : 502).json({
             error: detalle,
           });
@@ -2129,7 +2203,7 @@ async function iniciarServidorAux() {
           mode: modoActivo,
           catalog_version: paqueteCatalogo.version,
           catalog_total: paqueteCatalogo.entries.length,
-          candidates_considered: candidatos.length,
+          candidates_considered: breves.length,
           elapsed_ms: Date.now() - chronosInicio,
           registry_logged: Boolean(saneado.cooked_recipe),
           ...saneado,
@@ -2464,7 +2538,7 @@ async function iniciarServidorAux() {
         : [];
 
     const instruccionSistema = [
-      `You are the Ask-Jeeves AI Engine suite on aux.ask-jeeves.pro (AUX ${paqueteCatalogo.version}), providing "Crawler URL AI" (crawler-url), "iPXE Cookmaster AI" (ipxe-cookmaster), and Catalog Advisor (recommend).`,
+      `You are the Ask-Jeeves AI Engine suite on aux.ask-jeeves.pro (AUX catalog ${paqueteCatalogo.version}), providing "Crawler URL AI" (crawler-url), "iPXE Cookmaster AI" (ipxe-cookmaster), and Catalog Advisor (recommend).`,
       'Reply in the same language as the user query (English or Spanish). Keep the answer concise, technical, and practical (3-6 sentences max).',
       'STRICT GROUNDING RULE: Only recommend entry_id values that appear verbatim in the provided JSON candidate list. Never invent entry_ids, URLs, or versions.',
       `Current active engine: "${modoActivo}".`,
@@ -2724,6 +2798,25 @@ async function iniciarServidorAux() {
     });
   });
 
+  // Reuse the small console's Web Request handlers. Keep Basic credentials isolated from the site login.
+  for(const [path,fn] of [['/api/quick/ai/ask',preguntar],['/api/quick/crawler/catalog-sweep',barrer]] as const){
+    aplicacion.post(path,async(req,res)=>{
+      try{
+        if(!req.is('application/json')||req.get('sec-fetch-site')==='cross-site'){
+          res.status(403).json({error:'Se requiere una petición JSON del mismo sitio.'});return
+        }
+        const headers=new Headers({'Content-Type':'application/json'})
+        const lab=req.get('x-aux-lab')
+        if(lab)headers.set('x-aux-lab',lab)
+        const q=new Request(ORIGEN_PUBLICO_CRAWLER+path,{method:'POST',headers,body:JSON.stringify(req.body)})
+        const r=await fn(q)
+        res.set('Cache-Control','private, no-store').status(r.status).json(await r.json())
+      }catch{
+        res.status(502).json({error:'No se pudo procesar la consulta.'})
+      }
+    })
+  }
+
   // Respaldo JSON explícito para rutas /api/* inexistentes (jamás devuelve HTML)
   aplicacion.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
@@ -2766,9 +2859,9 @@ async function iniciarServidorAux() {
 
   aplicacion.listen(PUERTO_SERVIDOR, HOST_ESCUCHA, () => {
     console.log(
-      `AUX ${paqueteCatalogo.version} server listening on http://${HOST_ESCUCHA}:${PUERTO_SERVIDOR} (${paqueteCatalogo.entries.length} catalog resources)`,
+      `Ask-Jeeves Crawler v${PHAROS_ASK_JEEVES.version} (catalog ${paqueteCatalogo.version}) listening on http://${HOST_ESCUCHA}:${PUERTO_SERVIDOR} (${paqueteCatalogo.entries.length} catalog resources)`,
     );
   });
 }
 
-iniciarServidorAux();
+if (process.env.AUX_BATCH_MODE !== '1') iniciarServidorAux();

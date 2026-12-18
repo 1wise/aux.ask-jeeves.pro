@@ -1,13 +1,13 @@
 /**
  * ============================================================================
- * AUX 8.0.1-beta.9 — Aplicación Raíz y Marco Oficial aux.1-s.es (Cosmos)
+ * Ask-Jeeves Crawler 2.0.0 — Aplicación Raíz y Marco Oficial aux.1-s.es (Cosmos)
  * ----------------------------------------------------------------------------
- * Timestamp: 2026-11-28 | Version: 8.0.1-beta.9
+ * Timestamp: 2026-12-18 | Version: 2.0.0
  * Author & Credits: https://www.alawise.es/1-s
  * License: CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
  *
  * Propósito:
- *   Integra el Estudio de Rastreo Completo (367+ recursos + descubrimiento de
+ *   Integra el Estudio de Rastreo Completo (685+ recursos + descubrimiento de
  *   variantes) dentro del marco visual y documental oficial de `aux.1-s.es`:
  *   - Logotipo oficial (`/assets/aux-logo.png`) y marca `./aux` + selectores
  *     de portales `PXE>_` (tipografía bitmap `PXE Bits`) y `tec.*`.
@@ -42,6 +42,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
+import {observe,summary} from './lib/batch'
 import rawCatalogData from './data/catalog.json';
 import rawSoftwareData from './data/software.json';
 import rawCrawlerData from './data/crawler_sources.json';
@@ -100,6 +101,8 @@ const paqueteSoftware = rawSoftwareData as unknown as {
 
 /** Registro de sobrescritura en vivo producida por el rastreador o verificador. */
 interface SobrescrituraRastreo {
+  status?: string;
+  integrity?: string;
   original_url?: string;
   release?: string;
   sha256?: string;
@@ -243,10 +246,11 @@ export default function App() {
   });
 
   // Catálogo base reactivo (actualizable en caliente al importar propuestas semanales de Avatar)
-  const [entradasBase, setEntradasBase] = useState<CatalogEntry[]>(paqueteCatalogo.entries);
-  const [versionCatalogo, setVersionCatalogo] = useState<string>(paqueteCatalogo.version);
+  const [baseGuardada]=useState(()=>leerAlmacenLocal<CatalogBundle | null>('aux.sweep.base.'+paqueteCatalogo.version,null))
+  const [entradasBase, setEntradasBase] = useState<CatalogEntry[]>(baseGuardada?.entries||paqueteCatalogo.entries);
+  const [versionCatalogo, setVersionCatalogo] = useState<string>(baseGuardada?.version||paqueteCatalogo.version);
   const [propuestaSemanal, setPropuestaSemanal] = useState<WeeklyProposalSummary | undefined>(
-    paqueteCatalogo.weekly_proposal,
+    baseGuardada?.weekly_proposal||paqueteCatalogo.weekly_proposal,
   );
 
   // Estado editable persistido en el navegador (Cosmos)
@@ -264,8 +268,8 @@ export default function App() {
   );
   const [entradasDescubiertas, setEntradasDescubiertas] = useState<CatalogEntry[]>(() => {
     const guardadas = leerAlmacenLocal<CatalogEntry[]>(CLAVE_ALMACEN_DESCUBIERTAS, []);
-    const idsSemilla = new Set(paqueteCatalogo.entries.map((e) => e.id));
-    const urlsSemilla = new Set(paqueteCatalogo.entries.map((e) => e.original_url.trim().toLowerCase()));
+    const idsSemilla = new Set(entradasBase.map((e) => e.id));
+    const urlsSemilla = new Set(entradasBase.map((e) => e.original_url.trim().toLowerCase()));
     return guardadas.filter(
       (e) => !idsSemilla.has(e.id) && !urlsSemilla.has((e.original_url || '').trim().toLowerCase()),
     );
@@ -372,6 +376,10 @@ export default function App() {
         disponibilidad = disponibilidad | 4; // Bit A:4 (Origen HTTP verificado)
         mascaraConocimiento = mascaraConocimiento | (1 << 18);
       }
+      if (rastreo && !rastreo.http_verified) {
+        disponibilidad &= ~4
+        mascaraConocimiento = rastreo.status==='temporarily-unavailable' ? mascaraConocimiento & ~(1<<18) : mascaraConocimiento | (1<<18)
+      }
       if (veritas) {
         estado = estado | 8; // Bit S:8 (Arranque real atestiguado hasta login)
         mascaraConocimiento = mascaraConocimiento | (1 << 15);
@@ -389,12 +397,13 @@ export default function App() {
         release: rastreo?.release || base.release,
         sha256: rastreo?.sha256 || base.sha256,
         size_bytes: rastreo?.size_bytes || base.size_bytes,
-        boot_evidence: veritas,
+        boot_evidence: veritas ?? base.boot_evidence,
         audit: {
           ...base.audit,
-          verified: rastreo?.http_verified ? true : base.audit.verified,
-          status: rastreo?.http_verified ? 'reachable' : base.audit.status,
-          http_status: rastreo?.http_status ?? base.audit.http_status,
+          verified: rastreo?.http_verified ?? base.audit.verified,
+          status: rastreo?.status ?? (rastreo?.http_verified ? 'reachable' : base.audit.status),
+          integrity: rastreo?.integrity ?? base.audit.integrity,
+          http_status: rastreo ? rastreo.http_status ?? null : base.audit.http_status,
           checked_at: rastreo?.checked_at || instantanea?.checked_at || base.audit.checked_at,
           boot_test: pruebaArranque,
         },
@@ -571,21 +580,26 @@ export default function App() {
    * Sincroniza la observación HTTP y SHA-256 obtenida en el barrido del catálogo
    * completo (367+ recursos) hacia la entrada correspondiente.
    */
-  const sincronizarResultadoBarrido = (resultado: CatalogSweepItemResult) => {
-    if (resultado.status === 'dry-run') return;
-    setSobrescriturasRastreo((previo) => ({
-      ...previo,
-      [resultado.entry_id]: {
-        ...(previo[resultado.entry_id] || {}),
-        sha256: resultado.discovered_sha256 || previo[resultado.entry_id]?.sha256,
-        size_bytes: resultado.size_bytes || previo[resultado.entry_id]?.size_bytes,
-        checked_at: resultado.started_at,
-        http_verified: resultado.status === 'reachable',
-        http_status: resultado.http_status,
-      },
-    }));
-  };
-
+  // Merge each chunk in one React state change. Duplicates are eliminated even across reloads.
+  const aplicarLote = (filas:CatalogSweepItemResult[], altas:CatalogEntry[])=>{
+    if(filas.some(r=>r.status!=='dry-run'))setSobrescriturasRastreo(prev=>{
+      const out={...prev}
+      for(const r of filas){
+        if(r.status==='dry-run')continue
+        const e=entradasCatalogo.find(x=>x.id===r.entry_id)
+        if(!e||out[e.id]?.checked_at>r.started_at)continue
+        const obs=observe(e,r)
+        out[e.id]={...out[e.id],sha256:obs.sha256,size_bytes:obs.size_bytes,checked_at:r.started_at,
+          http_verified:obs.audit.verified,http_status:r.http_status,status:obs.audit.status,integrity:obs.audit.integrity}
+      }
+      return out
+    })
+    if(altas.length)setEntradasDescubiertas(prev=>{
+      const urls=new Set([...entradasBase,...prev].map(e=>e.original_url))
+      const ids=new Set([...entradasBase,...prev].map(e=>e.id))
+      return [...prev,...altas.filter(e=>!ids.has(e.id)&&!urls.has(e.original_url))]
+    })
+  }
   /**
    * Incorpora una variante hermana descubierta por el rastreador como nueva
    * entrada completa en el catálogo vivo (incrementando de 367 a 368+).
@@ -605,6 +619,7 @@ export default function App() {
 
     const idsExistentes = new Set(entradasCatalogo.map((e) => e.id));
     const nuevaEntrada = construirEntradaCatalogoDesdeVariante(codexPadre, variante, idsExistentes);
+    nuevaEntrada.parent_entry_id=codexPadre.parent_entry_id||codexPadre.id
     setEntradasDescubiertas((previas) => [...previas, nuevaEntrada]);
     mostrarAviso(
       `Added discovered variant "${nuevaEntrada.id}" to catalog (${entradasCatalogo.length + 1} resources).`,
@@ -652,6 +667,8 @@ export default function App() {
   const aplicarPropuestaSemanal = (resultado: WeeklyProposalMergeResult) => {
     const idsFusionados = new Set(resultado.merged_entries.map((e) => e.id));
     const urlsFusionadas = new Set(resultado.merged_entries.map((e) => e.original_url.trim().toLowerCase()));
+    guardarAlmacenLocal('aux.sweep.base.'+paqueteCatalogo.version,{entries:resultado.merged_entries,weekly_proposal:resultado.summary,version:resultado.summary.version})
+    setSobrescriturasRastreo({})
     setEntradasBase(resultado.merged_entries);
     setEntradasDescubiertas((previas) =>
       previas.filter(
@@ -669,7 +686,9 @@ export default function App() {
   };
 
   const exportarCatalogoJson = () => {
-    const documento = buildCatalogExportDocument(entradasCatalogo, versionCatalogo);
+    const documento = {...paqueteCatalogo,...buildCatalogExportDocument(entradasCatalogo,versionCatalogo),
+      updated_at:new Date().toISOString(), audit_checked_at:entradasCatalogo.map(e=>e.audit.checked_at).sort().at(-1),
+      weekly_proposal:propuestaSemanal,recipes:recetas,audit_summary:summary(entradasCatalogo),entries:entradasCatalogo};
     downloadJsonFile('catalog.json', documento);
     mostrarAviso(`Exported catalog.json (${entradasCatalogo.length} resources, ${versionCatalogo}).`);
   };
@@ -890,7 +909,7 @@ export default function App() {
               className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left font-medium text-[#28523D] hover:bg-[#E7ECE7]"
             >
               <span>aux.ask-jeeves.pro</span>
-              <span className="font-mono text-[10px] text-[#53645B]">#01</span>
+              <span className="font-mono text-[10px] text-[#53645B]">v{PHAROS_ASK_JEEVES.version}</span>
             </button>
           </div>
         </div>
@@ -1144,7 +1163,7 @@ export default function App() {
             onTabChange={setTabRastreador}
             onApplyArtifacts={aplicarArtefactosRastreados}
             onApplyCandidate={aplicarSondaCandidata}
-            onSyncCatalogSweep={sincronizarResultadoBarrido}
+            onBatchResults={aplicarLote}
             onAddDiscoveredVariant={agregarVarianteAlCatalogo}
             onApplyWeeklyProposal={aplicarPropuestaSemanal}
             onAddRecipe={anadirRecetaPersonalizada}
@@ -1156,7 +1175,7 @@ export default function App() {
           <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-semibold text-[#17261F]">{PHAROS_ASK_JEEVES.dominio}</span>
-              <span>· Ask-Jeeves Crawler #01 · Powered by AUX {versionCatalogo}</span>
+              <span>· Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version} · Catálogo AUX {versionCatalogo}</span>
               <span>·</span>
               <a
                 href={PHAROS_ASK_JEEVES.origenPadre}
@@ -1351,7 +1370,7 @@ export default function App() {
               onTabChange={setTabRastreador}
               onApplyArtifacts={aplicarArtefactosRastreados}
               onApplyCandidate={aplicarSondaCandidata}
-              onSyncCatalogSweep={sincronizarResultadoBarrido}
+              onBatchResults={aplicarLote}
               onAddDiscoveredVariant={agregarVarianteAlCatalogo}
               onApplyWeeklyProposal={aplicarPropuestaSemanal}
               onAddRecipe={anadirRecetaPersonalizada}
@@ -1413,7 +1432,7 @@ export default function App() {
         <footer className="border-t border-[#E4EAE5] bg-white px-4 py-4 text-xs text-[#53645B] sm:px-6 lg:px-8">
           <div className="mx-auto flex max-w-[1220px] flex-wrap items-center justify-between gap-2">
             <span>
-              AUX {versionCatalogo} · A 1wise project · Shared knowledge. Open minds. ·{' '}
+              AUX Assist Suite · Catálogo AUX {versionCatalogo} · A 1wise project · Shared knowledge. Open minds. ·{' '}
               <a
                 href={PHAROS_ASK_JEEVES.repositorioGit}
                 target="_blank"
