@@ -17,14 +17,13 @@ Type=simple
 WorkingDirectory=/opt/aux-ask-jeeves
 EnvironmentFile=-/opt/aux-ask-jeeves/.env
 Environment=NODE_ENV=production
-Environment=AUX_BIND_HOST=127.0.0.1
-Environment=PORT=3000
 Environment=PUBLIC_CRAWLER_ORIGIN=https://aux.ask-jeeves.pro
 DynamicUser=yes
 LoadCredential=jeeves.htpasswd:/etc/nginx/jeeves.htpasswd
 StateDirectory=aux-ask-jeeves
 Environment=AUX_STATE_DIR=/var/lib/aux-ask-jeeves
-ExecStart=/usr/bin/node --import tsx server.ts
+# EnvironmentFile may still carry the previous PORT and AUX_BIND_HOST.
+ExecStart=/usr/bin/env PORT=3000 AUX_BIND_HOST=127.0.0.1 /usr/bin/node --import tsx server.ts
 Restart=on-failure
 RestartSec=3
 NoNewPrivileges=true

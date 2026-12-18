@@ -42,10 +42,35 @@ Cada proceso tiene `-c 4096`. El crawler mide la plantilla con `/apply-template`
 - Si los motores exigen una clave de servicio Bearer, definir `AUX_LLM_API_KEY` para los seis procesos locales. Las credenciales Basic del navegador no se envían a los motores.
 - El proxy HTTPS debe conservar la cabecera Authorization en las dos rutas y admitir respuestas largas. La plantilla de Nginx está en `deploy/nginx-aux.ask-jeeves.pro.conf`. El instalador no cambia el proxy ni los certificados.
 
-Desde la copia de trabajo actualizada, después de comprobar el inventario y el modelo, ejecutar la instalación y comprobar el dominio.
+### Puerto web y proxy
+
+En el registro del 18 de diciembre Qwen devolvió `AUX_OK` directamente y los seis motores anunciaron el archivo previsto. La instalación se interrumpió antes de activar la unidad al encontrar ocupado el puerto web `127.0.0.1:3000`. El proceso que lo ocupa puede pertenecer a otro proyecto. Conservarlo hasta identificarlo.
+
+Desde el clon de main en la cuenta de despliegue, después de comprobar Qwen, ejecutar los siguientes pasos. El puerto 17300 es una propuesta local. La comprobación inicial termina con un error claro si también está en uso. En ese caso, seleccionar otro puerto libre entre 1024 y 65535 y sustituir 17300 en los comandos y en el proxy.
 
 ```bash
-bash deploy/install-excalibur.sh
+git pull --ff-only origin main &&
+bash deploy/install-excalibur.sh --port 17300 &&
+curl --noproxy 127.0.0.1 -fsS http://127.0.0.1:17300/api/health
+```
+
+Para comprobar únicamente el puerto, usar `bash deploy/install-excalibur.sh --check-port --port 17300`. Las siguientes instalaciones sin `--port` conservan el puerto de la unidad del crawler. El instalador fija la dirección y el puerto al arrancar, aunque el archivo de entorno tenga valores anteriores. Las plantillas generadas en el panel y en la carpeta `proxy/` de la versión instalada permiten revisar el destino. El instalador no abre puertos externos.
+
+Antes de cambiar Nginx, identificar el proceso anterior y el bloque del dominio. Revisar las directivas `proxy_pass` de la web y de la API en ese bloque. Si comparten un destino con otros sitios, separar la ruta del crawler. Mantener la autenticación, los certificados y las demás directivas. Evitar sustituciones globales de 3000.
+
+```bash
+sudo ss -ltnp 'sport = :3000'
+sudo nginx -T 2>/dev/null | awk '
+  /^# configuration file / { f=$0; v=0 }
+  /server_name / { v=($0 ~ /aux[.]ask-jeeves[.]pro/); if(v) print f,$0 }
+  v && /proxy_pass / { print $0 }
+'
+```
+
+Si el host se sirve con Nginx y se ha validado la aplicación local, el destino para ambas rutas de este host será `proxy_pass http://127.0.0.1:17300;`. Después de revisar y guardar el cambio en el archivo del dominio, validar antes de recargar. Si se usa Caddy, la plantilla equivalente está en `proxy/Caddyfile` y se omiten los comandos de Nginx.
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx &&
 curl -fsS https://aux.ask-jeeves.pro/api/health
 ```
 
@@ -62,6 +87,7 @@ curl --fail-with-body -sS --max-time 100 --user "$JEEVES_USER" \
 
 | Señal | Comprobación |
 | --- | --- |
+| EADDRINUSE | Identificar el proceso con `ss` y elegir un puerto web libre. No cambiar los puertos de llama.cpp. |
 | Falla el inventario | Desde Excalibur, revisar el puerto y probar `curl -fsS --max-time 5 http://127.0.10.1:17002/v1/models` para Qwen. |
 | El ID no coincide | Revisar los alias de la sección 2. |
 | El inventario funciona y falla la respuesta | Revisar la plantilla de chat, el presupuesto de tokens y el formato de respuesta. |

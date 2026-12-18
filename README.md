@@ -112,7 +112,7 @@ npm run dev     # Servidor Express + Vite en http://localhost:3000
 
 ## 5. Actualización en Excalibur
 
-El servidor requiere Node.js 24, npm, Git, curl y systemd. La unidad utiliza `/usr/bin/node` y lee el entorno existente en `/opt/aux-ask-jeeves/.env`. El servidor escucha en `127.0.0.1:3000`. Comprobar que el puerto corresponde a este servicio. Revisar los ajustes de puerto y cualquier personalización de la unidad antes de actualizar.
+El servidor requiere Node.js 24, npm, Git, curl y systemd. La unidad utiliza `/usr/bin/node` y lee el entorno existente en `/opt/aux-ask-jeeves/.env`. El instalador fija el servidor web en `127.0.0.1`. En Excalibur el puerto 3000 está ocupado. Se propone 17300 y se comprueba su disponibilidad antes de instalar. Los puertos de los modelos permanecen en 127.0.10.1.
 
 Trabajar desde una copia nueva en la cuenta de despliegue. La prueba con Node 24 no necesita instalar dependencias. Se puede ejecutar aunque el directorio de servicio en /opt pertenezca a otra cuenta.
 
@@ -127,15 +127,17 @@ npm run llm:check -- --test qwen3-4b
 Tras obtener `AUX_OK`, desde esa misma terminal y dentro del clon, instalar con una cuenta con acceso a sudo.
 
 ```bash
-bash deploy/install-excalibur.sh
+bash deploy/install-excalibur.sh --port 17300
 ```
+
+La opción `--check-port --port 17300` comprueba el puerto sin compilar. Si el puerto está ocupado, el instalador sale antes de modificar servicios. En actualizaciones sin `--port` se reutiliza el puerto de la unidad instalada. En una instalación nueva sin ese parámetro se mantiene el valor histórico 3000.
 
 El parámetro `--check` compila en un directorio temporal, ejecuta pruebas y recorre el catálogo en C:0 sin activar el servicio. La instalación completa también crea una carpeta de versión en `/opt`, cambia solo la unidad `aux-ask-jeeves.service` y comprueba la API local. Si falla la comprobación, el instalador intenta restaurar la unidad anterior. Conserva el árbol Git, los datos de la suite y las instalaciones previas. El registro nuevo reside en `/var/lib/aux-ask-jeeves/data/`. Si hay un registro histórico, revisar su migración por separado.
 
-Las plantillas de [Nginx](deploy/nginx-aux.ask-jeeves.pro.conf) y [Caddy](deploy/Caddyfile) se ofrecen para revisión. La instalación conserva el proxy y los certificados actuales. Tras la activación, comparar las respuestas interna y pública.
+Las plantillas de [Nginx](deploy/nginx-aux.ask-jeeves.pro.conf) y [Caddy](deploy/Caddyfile) se ofrecen para revisión. La instalación conserva el proxy y los certificados actuales. La carpeta `proxy/` de la versión instalada contiene copias adaptadas al puerto elegido. Tras la comprobación local, revisar solo el host de `aux.ask-jeeves.pro` según [la guía de Excalibur](EXCALIBUR.md). Comparar las respuestas interna y pública.
 
 ```bash
-curl -fsS http://127.0.0.1:3000/api/health
+curl --noproxy 127.0.0.1 -fsS http://127.0.0.1:17300/api/health
 curl -fsS https://aux.ask-jeeves.pro/api/health
 ```
 

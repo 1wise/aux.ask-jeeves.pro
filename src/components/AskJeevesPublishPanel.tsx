@@ -37,7 +37,6 @@ import {
   Server,
 } from 'lucide-react';
 import {
-  AUX_CONFIG,
   construirPlantillasDespliegue,
   PHAROS_ASK_JEEVES,
 } from '../lib/edition';
@@ -118,9 +117,13 @@ export function AskJeevesPublishPanel({
   } | null>(null);
   const [errorPrueba, setErrorPrueba] = useState<string | null>(null);
 
+  // Keep all downloaded files and the displayed shell command in sync.
+  const [puertoTexto, setPuertoTexto] = useState('17300');
+  const puerto = Number(puertoTexto);
+  const valido = /^[1-9][0-9]{3,4}$/.test(puertoTexto) && puerto >= 1024 && puerto <= 65535;
   const plantillas = useMemo(
-    () => construirPlantillasDespliegue(catalogVersion, AUX_CONFIG.server.default_port),
-    [catalogVersion],
+    () => construirPlantillasDespliegue(catalogVersion, valido ? puerto : 17300),
+    [catalogVersion, puerto, valido],
   );
 
   const textoPlantillaActual =
@@ -195,10 +198,11 @@ export function AskJeevesPublishPanel({
       },
       environment: {
         NODE_ENV: 'production',
-        PORT: AUX_CONFIG.server.default_port,
+        PORT: puerto,
+        AUX_BIND_HOST: '127.0.0.1',
         PUBLIC_CRAWLER_ORIGIN: PHAROS_ASK_JEEVES.origen,
       },
-      config: AUX_CONFIG,
+      config: JSON.parse(plantillas.auxConfigJson),
       configs: plantillas,
     });
   };
@@ -367,6 +371,23 @@ export function AskJeevesPublishPanel({
               <span className="font-mono text-[11px] text-[#53645B]">{totalResources} entries</span>
             </div>
 
+            <div className="space-y-1">
+              <label className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#17261F]">
+                Puerto web
+                <span className="inline-flex items-center gap-1 font-mono">
+                  127.0.0.1:
+                  <input
+                    className="w-20 rounded border border-[#C6D1C8] bg-white px-2 py-1 focus:outline-[#28523D]"
+                    inputMode="numeric" maxLength={5} value={puertoTexto}
+                    aria-invalid={!valido} aria-describedby="ayuda-puerto"
+                    onChange={ev => { setPuertoTexto(ev.target.value); setClaveCopiada(null); }}
+                  />
+                </span>
+              </label>
+              <p id="ayuda-puerto" className="text-[11px] leading-relaxed text-[#53645B]">
+                {valido ? 'El instalador comprueba el puerto. Las plantillas usan el mismo destino para la web y la API.' : 'Se necesita un puerto entre 1024 y 65535.'}
+              </p>
+            </div>
             <div className="flex flex-wrap gap-2">
               {onExportCatalog && (
                 <button
@@ -380,7 +401,7 @@ export function AskJeevesPublishPanel({
               )}
               <button
                 type="button"
-                onClick={() => downloadTextFile('aux.config.json', plantillas.auxConfigJson, 'application/json')}
+                disabled={!valido} onClick={() => downloadTextFile('aux.config.json', plantillas.auxConfigJson, 'application/json')}
                 className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -388,7 +409,7 @@ export function AskJeevesPublishPanel({
               </button>
               <button
                 type="button"
-                onClick={() =>
+                disabled={!valido} onClick={() =>
                   downloadTextFile('install-excalibur.sh', plantillas.scriptExcalibur, 'text/x-shellscript')
                 }
                 className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
@@ -398,7 +419,7 @@ export function AskJeevesPublishPanel({
               </button>
               <button
                 type="button"
-                onClick={descargarPaqueteDespliegue}
+                disabled={!valido} onClick={descargarPaqueteDespliegue}
                 className="inline-flex items-center gap-1.5 rounded border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] hover:text-[#28523D]"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -535,12 +556,11 @@ export function AskJeevesPublishPanel({
             <Server className="h-4 w-4 text-[#28523D]" aria-hidden="true" />
             <div>
               <h3 className="text-sm font-semibold text-[#17261F]">
-                Excalibur Production Deploy Pack for {PHAROS_ASK_JEEVES.dominio} (A + AAAA)
+                Despliegue de {PHAROS_ASK_JEEVES.dominio} en Excalibur
               </h3>
               <p className="text-xs text-[#53645B]">
-                Dual-stack IPv4/IPv6 ready for <code className="font-mono text-[#17261F]">aux.ask-jeeves.pro</code> on
-                Excalibur — copy any config below or run{' '}
-                <code className="font-mono text-[#17261F]">deploy/install-excalibur.sh</code>.
+                {valido ? `Destino local · 127.0.0.1:${puerto}. ` : 'Revisar el puerto web. '}
+                El instalador conserva la configuración actual de Nginx y Caddy.
               </p>
             </div>
           </div>
@@ -548,7 +568,7 @@ export function AskJeevesPublishPanel({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void copiarConConfirmacion('deploy-tpl', textoPlantillaActual)}
+              disabled={!valido} onClick={() => void copiarConConfirmacion('deploy-tpl', textoPlantillaActual)}
               className="inline-flex items-center gap-1.5 rounded-md border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#17261F] hover:border-[#28523D] whitespace-nowrap shrink-0"
             >
               {claveCopiada === 'deploy-tpl' ? (
@@ -556,15 +576,15 @@ export function AskJeevesPublishPanel({
               ) : (
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              {claveCopiada === 'deploy-tpl' ? 'Copied' : 'Copy Config'}
+              {claveCopiada === 'deploy-tpl' ? 'Copiado' : 'Copiar'}
             </button>
             <button
               type="button"
-              onClick={descargarPaqueteDespliegue}
+              disabled={!valido} onClick={descargarPaqueteDespliegue}
               className="inline-flex items-center gap-1.5 rounded-md bg-[#28523D] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1E3F2E] whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Download Deploy Pack
+              Descargar paquete
             </button>
           </div>
         </div>
@@ -577,7 +597,7 @@ export function AskJeevesPublishPanel({
               ['caddy', 'Caddyfile (Auto TLS)'],
               ['nginx', 'Nginx + Certbot'],
               ['systemd', 'systemd Service'],
-              ['build', 'First Install CLI'],
+              ['build', 'Primera instalación'],
             ] as const
           ).map(([id, rotulo]) => (
             <button
@@ -598,7 +618,7 @@ export function AskJeevesPublishPanel({
         </div>
 
         <pre className="max-h-[420px] overflow-auto rounded-md border border-[#DCE4DE] bg-[#F8FAF8] p-4 font-mono text-xs leading-relaxed text-[#17261F]">
-          {textoPlantillaActual}
+          {valido ? textoPlantillaActual : 'Corregir el puerto web antes de copiar o descargar.'}
         </pre>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E8EDE9] pt-3 text-xs text-[#53645B]">

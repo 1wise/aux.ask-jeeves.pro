@@ -35,10 +35,10 @@ npm run build
 El servidor web se puede iniciar en la interfaz local con
 
 ```bash
-NODE_ENV=production AUX_BIND_HOST=127.0.0.1 PORT=3000 npm start
+NODE_ENV=production AUX_BIND_HOST=127.0.0.1 PORT=17300 npm start
 ```
 
-El puerto debe estar libre. En producción se incluyen las plantillas de Nginx y systemd en `deploy/`. Revisar el puerto, usuario, rutas TLS y permisos antes de activarlas. El servicio usa una identidad dinámica y escribe el registro bajo `/var/lib/aux-ask-jeeves/data/`. Un registro anterior permanece en su ubicación original. El servidor de desarrollo está pensado para una máquina de pruebas.
+El puerto debe estar libre. Si ya funciona la unidad de systemd, evitar iniciar una segunda copia. En Excalibur, seguir [la guía de despliegue](EXCALIBUR.md). En producción se incluyen las plantillas de Nginx y systemd en `deploy/`. Revisar el puerto, usuario, rutas TLS y permisos antes de activarlas. El servicio usa una identidad dinámica y escribe el registro bajo `/var/lib/aux-ask-jeeves/data/`. Un registro anterior permanece en su ubicación original. El servidor de desarrollo está pensado para una máquina de pruebas.
 
 ## Excalibur sin navegador
 

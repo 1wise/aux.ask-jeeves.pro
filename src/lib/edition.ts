@@ -40,6 +40,10 @@ export function construirPlantillasDespliegue(
   versionCatalogo: string,
   puerto = AUX_CONFIG.server.default_port,
 ) {
+  // Only embed an unprivileged TCP port in CLI and proxy templates.
+  if (!Number.isInteger(puerto) || puerto < 1024 || puerto > 65535) {
+    throw new RangeError('Puerto web fuera de rango');
+  }
   const dominio = PHAROS_ASK_JEEVES.dominio;
   const origen = PHAROS_ASK_JEEVES.origen;
   const deploy = AUX_CONFIG.deploy;
@@ -104,14 +108,12 @@ Type=simple
 WorkingDirectory=${deploy.working_directory}
 EnvironmentFile=-${deploy.working_directory}/.env
 Environment=NODE_ENV=production
-Environment=AUX_BIND_HOST=127.0.0.1
-Environment=PORT=${puerto}
 Environment=PUBLIC_CRAWLER_ORIGIN=${origen}
 DynamicUser=yes
 LoadCredential=jeeves.htpasswd:/etc/nginx/jeeves.htpasswd
 StateDirectory=aux-ask-jeeves
 Environment=AUX_STATE_DIR=/var/lib/aux-ask-jeeves
-ExecStart=/usr/bin/node --import tsx server.ts
+ExecStart=/usr/bin/env PORT=${puerto} AUX_BIND_HOST=127.0.0.1 /usr/bin/node --import tsx server.ts
 Restart=on-failure
 RestartSec=${deploy.systemd_restart_sec}
 NoNewPrivileges=true
@@ -126,7 +128,7 @@ WantedBy=multi-user.target`;
 git clone --depth 1 --branch main ${PHAROS_ASK_JEEVES.repositorioGit}.git "$dir" &&
 cd "$dir" &&
 npm run llm:check -- --test qwen3-4b &&
-bash deploy/install-excalibur.sh`;
+bash deploy/install-excalibur.sh --port ${puerto}`;
   const comandosActualizacion = comandosBuild;
   const scriptExcalibur = `#!/usr/bin/env bash
 # Timestamp: 2026-12-18 | Version: 2.0.0 | Author & Credits: https://www.alawise.es/1-s
@@ -134,7 +136,10 @@ set -euo pipefail
 ${comandosBuild}
 `;
 
-  const auxConfigJson = JSON.stringify(AUX_CONFIG, null, 2);
+  const auxConfigJson = JSON.stringify({
+    ...AUX_CONFIG,
+    server: { ...AUX_CONFIG.server, default_port: puerto, bind_host: '127.0.0.1' },
+  }, null, 2);
 
   return {
     caddyfile,
