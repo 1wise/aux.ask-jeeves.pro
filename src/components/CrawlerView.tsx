@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * Ask-Jeeves Crawler 2.0.0 · ESTUDIO DE RASTREO COMPLETO (685+ RECURSOS Y VARIANTES)
+ * Ask-Jeeves Crawler 2.0.0 · ESTUDIO DE RASTREO COMPLETO (RECURSOS Y VARIANTES)
  * ============================================================================
  * Timestamp: 2026-12-18
  * Version: 2.0.0
@@ -9,7 +9,7 @@
  *
  * Propósito del módulo:
  *   Consola integral del rastreador Ask-Jeeves Crawler 2.0.0 dividida en 4 pestañas:
- *   1. Full Catalog Crawler (685+): barrido por bloques sobre TODOS los
+ *   1. Full Catalog Crawler: barrido por bloques sobre TODOS los
  *      recursos de `catalog.json` con barra de progreso, pausa/parada limpia
  *      vía `AbortController`, descubrimiento automático de variantes hermanas
  *      (nuevas versiones, arquitecturas, ediciones, componentes netboot y
@@ -78,7 +78,7 @@ import {
   type CategoriaCatalogo,
 } from '../lib/variants';
 import { copyToClipboard, downloadJsonFile } from '../utils/download';
-import { AUX_CONFIG, PHAROS_ASK_JEEVES, type ModoEdicionAux } from '../lib/edition';
+import { AUX_CONFIG, PHAROS_ASK_JEEVES } from '../lib/edition';
 import { WeeklyProposalPanel } from './WeeklyProposalPanel';
 import { AskJeevesPublishPanel } from './AskJeevesPublishPanel';
 import { AskJeevesAiPanel } from './AskJeevesAiPanel';
@@ -94,8 +94,6 @@ interface CrawlerViewProps {
   entries: CatalogEntry[];
   recipes: AuxRecipe[];
   weeklyProposal?: WeeklyProposalSummary;
-  editionMode: ModoEdicionAux;
-  onChangeEditionMode: (modo: ModoEdicionAux) => void;
   activeTab?: TabulaRastreador;
   onTabChange?: (tab: TabulaRastreador) => void;
   onApplyArtifacts: (sourceId: string, artifacts: ResolvedArtifact[]) => number;
@@ -165,7 +163,7 @@ const CATEGORIAS_ECOSISTEMA: Array<{ id: CategoriaCatalogo; rotulo: string }> = 
 ];
 
 /**
- * Vista interactiva del rastreador completo de los 367+ recursos, descubrimiento
+ * Vista interactiva del rastreador completo de los recursos, descubrimiento
  * de variantes, fuentes declaradas y verificador de URLs candidatas.
  */
 export function CrawlerView({
@@ -174,8 +172,6 @@ export function CrawlerView({
   entries,
   recipes,
   weeklyProposal,
-  editionMode,
-  onChangeEditionMode,
   activeTab,
   onTabChange,
   onApplyArtifacts,
@@ -198,7 +194,7 @@ export function CrawlerView({
   );
 
   // -------------------------------------------------------------------------
-  // Estado Pestaña 1: Barrido del Catálogo Completo (685+ recursos)
+  // Estado Pestaña 1: Barrido del Catálogo Completo (recursos)
   // -------------------------------------------------------------------------
   const paramsIniciales = useMemo(() => {
     try {
@@ -243,7 +239,6 @@ export function CrawlerView({
       const url = new URL(window.location.href);
       url.search = '';
       url.searchParams.set('tab', tabulaActiva);
-      if (editionMode === 'standalone') url.searchParams.set('mode', 'standalone');
       if (tabulaActiva === 'catalog') {
         if (consultaCatalogo.trim()) url.searchParams.set('q', consultaCatalogo.trim());
         if (filtroCategoriaCatalogo !== 'all') url.searchParams.set('cat', filtroCategoriaCatalogo);
@@ -300,7 +295,7 @@ export function CrawlerView({
     [entries],
   );
 
-  /** Recuento por categoría de ecosistema sobre los 367+ recursos. */
+  /** Recuento por categoría de ecosistema sobre los recursos. */
   const conteosCategoria = useMemo(() => {
     const mapa: Record<CategoriaCatalogo, number> = {
       all: entries.length,
@@ -323,7 +318,7 @@ export function CrawlerView({
     [entries],
   );
 
-  /** Familias ordenadas por volumen dentro de la categoría activa para filtrar los 367+ recursos. */
+  /** Familias ordenadas por volumen dentro de la categoría activa para filtrar los recursos. */
   const familiasCatalogo = useMemo(() => {
     const mapa = new Map<string, number>();
     for (const codex of entries) {
@@ -362,6 +357,9 @@ export function CrawlerView({
       }
 
       if (!aguja) return true;
+      if (aguja === 'avatar') return codex.ia_proposal_owner === 'Avatar';
+      if (aguja === 'avatar:nuevas') return codex.ia_proposal_owner === 'Avatar' && Boolean(codex.parent_entry_id);
+      if (aguja === 'por revisar') return !codex.audit.verified;
       const pajar = `${codex.id} ${codex.name} ${codex.family} ${codex.release} ${codex.architecture} ${codex.original_url}`.toLowerCase();
       return pajar.includes(aguja);
     });
@@ -466,7 +464,7 @@ export function CrawlerView({
   const fructusActivo = fonsActivo ? fructusPorFons[fonsActivo.id] : undefined;
 
   // -------------------------------------------------------------------------
-  // Acciones Pestaña 1: Barrido por bloques sobre el Catálogo Completo (367+)
+  // Acciones Pestaña 1: Barrido por bloques sobre el Catálogo Completo
   // -------------------------------------------------------------------------
 
   const [plan, setPlan] = useState<Plan>();
@@ -713,23 +711,19 @@ export function CrawlerView({
             />
             <div>
               <p className="text-xs font-medium text-[#53645B]">
-                {editionMode === 'standalone'
-                  ? `${PHAROS_ASK_JEEVES.dominio} · Catálogo AUX ${catalogVersion}`
-                  : `Catálogo AUX ${catalogVersion} · Full Catalog Crawler · Variant Discovery · Avatar Weekly Sync`}
+                {PHAROS_ASK_JEEVES.dominio} · Proyecto {PHAROS_ASK_JEEVES.rangoRastreador} de Ask-Jeeves
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-[#17261F] sm:text-3xl">
-                {editionMode === 'standalone'
-                  ? `Ask-Jeeves Crawler v${PHAROS_ASK_JEEVES.version}`
-                  : 'Full Catalog Crawler & Variant Discovery Studio'}
+                Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version}
               </h1>
               <p className="mt-1.5 max-w-2xl text-sm text-[#53645B]">
                 Rastreo de <strong className="font-semibold text-[#17261F]">{entries.length}</strong> recursos en{' '}
-                <strong className="font-semibold text-[#17261F]">{totalFamiliasCatalogo}</strong> familias. Comprueba enlaces, descubre versiones y actualiza el catálogo de AUX.
+                <strong className="font-semibold text-[#17261F]">{totalFamiliasCatalogo}</strong> familias. Comprueba enlaces, descubre versiones y actualiza el catálogo.
               </p>
               {weeklyProposal && (
                 <p className="mt-1.5 text-xs text-[#28523D]">
                   <span className="font-semibold">Sincronización del {weeklyProposal.timestamp}:</span>{' '}
-                  {weeklyProposal.updated_count} versiones actualizadas · +{weeklyProposal.added_count} entradas verificadas.{' '}
+                  {weeklyProposal.updated_count} registros actualizados · +{weeklyProposal.added_count} altas.{' '}
                   <button
                     type="button"
                     onClick={() => cambiarTabula('proposal')}
@@ -744,7 +738,6 @@ export function CrawlerView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <a href="/consola" className="inline-flex items-center gap-2 rounded-md border border-[#b3c5b7] px-3 py-2 text-sm font-semibold text-[#28523d] hover:bg-[#edf5ee]">Consola rápida</a>
             <button
               type="button"
               data-testid="share-view-button"
@@ -891,7 +884,7 @@ export function CrawlerView({
             ['catalog', `Catalog Crawler (${entries.length})`],
             ['ai', 'AI Engine'],
             ['registry', 'Crawl & Menu Registry'],
-            ['proposal', `Weekly Sync (${weeklyProposal?.timestamp || 'v8'})`],
+            ['proposal', `Avatar (${weeklyProposal?.timestamp || 'JSON'})`],
             ['sources', `Sources (${bundle.download_sources.length})`],
             ['repair', 'URL Repair'],
             ['policy', 'Levels & Precautions'],
@@ -994,14 +987,12 @@ export function CrawlerView({
           totalFamilies={totalFamiliasCatalogo}
           declaredSources={bundle.download_sources.length}
           declaredSlots={bundle.download_slots.length}
-          editionMode={editionMode}
-          onChangeEditionMode={onChangeEditionMode}
           onExportCatalog={onExportCatalog}
         />
       )}
 
       {/* ===================================================================== */}
-      {/* PESTAÑA 1: BARRIDO COMPLETO DEL CATÁLOGO (685+ RECURSOS + VARIANTES)  */}
+      {/* PESTAÑA 1: BARRIDO COMPLETO DEL CATÁLOGO (RECURSOS + VARIANTES)  */}
       {/* ===================================================================== */}
       {tabulaActiva === 'catalog' && (
         <div className="space-y-4">
@@ -1039,8 +1030,24 @@ export function CrawlerView({
                 onClick={() => setOrdenDiverso((prev) => !prev)}
                 className="rounded border border-[#C6D1C8] bg-[#FAFBF9] px-2.5 py-1 text-[11px] font-medium text-[#394A41] hover:border-[#28523D] whitespace-nowrap shrink-0"
               >
-                Order: {ordenDiverso ? 'Diverse by family' : 'Catalog seed'}
+                Orden: {ordenDiverso ? 'por familia' : 'original'}
               </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2" aria-label="Selecciones de rastreo">
+              {[
+                ['', 'Todo el catálogo', entries.length],
+                ['avatar', 'Avatar', entries.filter(e=>e.ia_proposal_owner==='Avatar').length],
+                ['avatar:nuevas','Variantes de Avatar',entries.filter(e=>e.ia_proposal_owner==='Avatar' && e.parent_entry_id).length],
+                ['por revisar','Por revisar',entries.filter(e=>!e.audit.verified).length],
+              ].map(([valor, nombre, total])=>(
+                <button key={valor} type="button" aria-pressed={consultaCatalogo===valor}
+                  className="rounded-md border border-[#CFDCD2] px-3 py-1.5 text-xs font-medium text-[#28523D] hover:bg-[#F3F8F4] aria-pressed:border-[#28523D] aria-pressed:bg-[#EAF2EC]"
+                  onClick={()=>{setFiltroFamiliaCatalogo('all');setFiltroEstadoCatalogo('all');
+                    setFiltroCategoriaCatalogo('all');setConsultaCatalogo(String(valor));}}>
+                  {nombre} <span className="ml-1 font-mono tabular-nums">{total}</span>
+                </button>
+              ))}
             </div>
 
             <div className="grid grid-cols-1 gap-3 border-t border-[#E8EDE9] pt-3 md:grid-cols-12">
@@ -1105,7 +1112,7 @@ export function CrawlerView({
             </div>
           </div>
 
-          {/* Panel dividido: Lista de los 367+ recursos (izquierda) + Inspector de variantes (derecha) */}
+          {/* Panel dividido: Lista de los recursos (izquierda) + Inspector de variantes (derecha) */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Izquierda: Inventario completo de recursos */}
             <div className="rounded-lg border border-[#D7DFD8] bg-white lg:col-span-5">

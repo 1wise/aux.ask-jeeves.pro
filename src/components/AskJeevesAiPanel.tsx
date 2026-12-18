@@ -18,7 +18,7 @@
  *     enlace a su catálogo de modelos, selector de modelo exacto, presupuesto de
  *     tokens y enlace seguro a la variable de entorno en servidor (sin exponer
  *     claves API en el navegador).
- *   - Tres modos operativos sobre los 685+ recursos verificados de AUX:
+ *   - Tres modos operativos sobre los recursos del catálogo:
  *     `Crawler URL AI`, `iPXE Cookmaster AI` y `Catalog Advisor`.
  *
  * Léxico 1wise (Castellano · Latín · Griego):
@@ -104,7 +104,7 @@ const MODOS_MOTOR_IA: Array<{
   {
     id: 'recommend',
     rotulo: 'Catalog Advisor',
-    resumen: 'Natural-language discovery and comparison across all 685 verified catalog resources and 161 families.',
+    resumen: 'Search and compare entries across all catalog families.',
     placeholder:
       'e.g. Compare lightweight routers, firewalls, and minimal Linux servers for low-RAM hardware...',
   },
@@ -1187,7 +1187,7 @@ export function AskJeevesAiPanel({
                   : `${modeloExactoActual || proveedorApiActivo.default_model} · ${proveedorApiActivo.provider}`}
               </span>
               . Every answer is validated server-side against{' '}
-              <span className="font-mono text-[#17261F]">Catálogo AUX {catalogVersion}</span>.
+              <span className="font-mono text-[#17261F]">Datos del catálogo · {catalogVersion}</span>.
             </p>
           </div>
 
@@ -1636,7 +1636,7 @@ export function AskJeevesAiPanel({
           {respuesta.recommendations.length > 0 ? (
             <div className="space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#53645B]">
-                Verified Resources From AUX {respuesta.catalog_version}
+                Recursos del catálogo {respuesta.catalog_version}
               </h3>
 
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

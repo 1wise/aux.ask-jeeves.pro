@@ -19,7 +19,6 @@ EnvironmentFile=-/opt/aux-ask-jeeves/.env
 Environment=NODE_ENV=production
 Environment=AUX_BIND_HOST=127.0.0.1
 Environment=PORT=3000
-Environment=VITE_AUX_EDITION=standalone
 Environment=PUBLIC_CRAWLER_ORIGIN=https://aux.ask-jeeves.pro
 DynamicUser=yes
 StateDirectory=aux-ask-jeeves

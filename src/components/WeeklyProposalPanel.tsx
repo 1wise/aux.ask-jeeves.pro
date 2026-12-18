@@ -22,6 +22,7 @@
  * ============================================================================
  */
 
+import { revisarMenu } from '../lib/menuCheck';
 import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -66,12 +67,14 @@ export function WeeklyProposalPanel({
   onExportCatalog,
   onInspectEntry,
 }: WeeklyProposalPanelProps) {
+  const [menu, setMenu] = useState<ReturnType<typeof revisarMenu> | null>(null);
+  const [falloMenu, setFalloMenu] = useState('');
   const referenciaArchivoRef = useRef<HTMLInputElement>(null);
   const [synkrisisPrevia, setSynkrisisPrevia] = useState<WeeklyProposalMergeResult | null>(null);
   const [nombreArchivoCargado, setNombreArchivoCargado] = useState<string | null>(null);
   const [nuntius, setNuntius] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
 
-  /** Imágenes oficiales mínimas iPXE de la familia `aux` introducidas en 8.1-beta.1. */
+  /** Imágenes oficiales mínimas iPXE de la familia `aux`. */
   const imagenesMinimasAux = useMemo(
     () => entries.filter((codex) => codex.family === 'aux'),
     [entries],
@@ -84,6 +87,8 @@ export function WeeklyProposalPanel({
     if (!archivo) return;
 
     setNuntius(null);
+    setSynkrisisPrevia(null);
+    setNombreArchivoCargado(null);
     if (archivo.size > LIMES_BYTES_PROPUESTA) {
       setNuntius({
         tipo: 'error',
@@ -100,7 +105,7 @@ export function WeeklyProposalPanel({
       setNombreArchivoCargado(archivo.name);
       setNuntius({
         tipo: 'ok',
-        texto: `Validated "${archivo.name}" (${resultado.summary.version}): ${resultado.updated.length} updated, ${resultado.added.length} new verified, ${resultado.deduped_ids.length} duplicate URL(s) deduplicated.`,
+        texto: `Validated "${archivo.name}" (${resultado.summary.version}): ${resultado.updated.length} updated, ${resultado.added.length} new, ${resultado.deduped_ids.length} duplicate URL(s) deduplicated.`,
       });
     } catch (error) {
       setSynkrisisPrevia(null);
@@ -115,10 +120,15 @@ export function WeeklyProposalPanel({
   /** Aplica al catálogo vivo la propuesta previamente validada y limpia la vista previa. */
   const manejarAplicarPrevia = () => {
     if (!synkrisisPrevia) return;
+    if (synkrisisPrevia.summary.source_version && !synkrisisPrevia.updated.length && !synkrisisPrevia.added.length) {
+      setNuntius({tipo:'ok',texto:'El catálogo ya contiene las observaciones de esta selección.'});
+      setSynkrisisPrevia(null);
+      return;
+    }
     onApplyProposal(synkrisisPrevia);
     setNuntius({
       tipo: 'ok',
-      texto: `Applied ${synkrisisPrevia.summary.version}: ${synkrisisPrevia.updated.length} release(s) updated, ${synkrisisPrevia.added.length} new verified entry(ies) merged. All existing entries and manual PASCDE bits preserved.`,
+      texto: `Applied ${synkrisisPrevia.summary.version}: ${synkrisisPrevia.updated.length} record(s) updated, ${synkrisisPrevia.added.length} new entry(ies) merged. All existing entries and manual PASCDE bits preserved.`,
     });
     setSynkrisisPrevia(null);
     setNombreArchivoCargado(null);
@@ -135,12 +145,12 @@ export function WeeklyProposalPanel({
             <div className="flex items-center gap-2 text-xs font-medium text-[#28523D]">
               <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                Avatar Weekly Proposal · {propuestaActiva?.timestamp || '2026-12-12'} ·{' '}
-                <span className="font-mono">{propuestaActiva?.version || '8.1-beta.1-weekly-proposal'}</span>
+                Propuesta de catálogo de Avatar · {propuestaActiva?.timestamp || 'Sin fecha'} ·{' '}
+                <span className="font-mono">{propuestaActiva?.version || 'Sin versión de catálogo'}</span>
               </span>
             </div>
             <h2 className="mt-1.5 text-lg font-semibold text-[#17261F]">
-              Weekly Catalog Sync &amp; Non-Destructive Proposal Importer
+              Actualizar el catálogo con una propuesta de Avatar
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[#53645B]">
               {propuestaActiva?.note ||
@@ -156,7 +166,7 @@ export function WeeklyProposalPanel({
               className="inline-flex items-center gap-1.5 rounded-md border border-[#28523D] bg-white px-3 py-2 text-xs font-medium text-[#28523D] hover:bg-[#ECF3EE] whitespace-nowrap shrink-0"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              Import aux-catalog-v8 JSON
+              Importar propuesta JSON
             </button>
             <input
               ref={referenciaArchivoRef}
@@ -172,7 +182,7 @@ export function WeeklyProposalPanel({
               className="inline-flex items-center gap-1.5 rounded-md bg-[#28523D] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1E3F2E] whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Download Merged catalog.json
+              Exportar catálogo
             </button>
           </div>
         </div>
@@ -181,41 +191,74 @@ export function WeeklyProposalPanel({
         {propuestaActiva && (
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
-              <p className="text-[11px] font-medium text-[#53645B]">Updated Releases</p>
+              <p className="text-[11px] font-medium text-[#53645B]">Registros actualizados</p>
               <p
                 className="mt-0.5 font-mono text-xl font-semibold text-[#1F6A44] tabular-nums"
                 data-testid="proposal-updated-count"
               >
                 {propuestaActiva.updated_count}
               </p>
-              <p className="text-[11px] text-[#607268]">Newer versions, SHA-256 &amp; recipes</p>
+              <p className="text-[11px] text-[#607268]">Datos, enlaces y observaciones</p>
             </div>
             <div>
-              <p className="text-[11px] font-medium text-[#53645B]">Verified New Entries</p>
+              <p className="text-[11px] font-medium text-[#53645B]">Altas</p>
               <p
                 className="mt-0.5 font-mono text-xl font-semibold text-[#3B4A82] tabular-nums"
                 data-testid="proposal-added-count"
               >
                 +{propuestaActiva.added_count}
               </p>
-              <p className="text-[11px] text-[#607268]">From {propuestaActiva.proposal_entries_count} proposal items</p>
+              <p className="text-[11px] text-[#607268]">De {propuestaActiva.proposal_entries_count} filas recibidas</p>
             </div>
             <div>
-              <p className="text-[11px] font-medium text-[#53645B]">Preserved Unchanged</p>
+              <p className="text-[11px] font-medium text-[#53645B]">Sin modificar</p>
               <p className="mt-0.5 font-mono text-xl font-semibold text-[#17261F] tabular-nums">
                 {propuestaActiva.preserved_existing_count}
               </p>
-              <p className="text-[11px] text-[#607268]">Zero existing resources dropped</p>
+              <p className="text-[11px] text-[#607268]">Se mantienen en el catálogo</p>
             </div>
             <div>
-              <p className="text-[11px] font-medium text-[#53645B]">Quality Guards</p>
+              <p className="text-[11px] font-medium text-[#53645B]">Duplicados y rechazos</p>
               <p className="mt-0.5 font-mono text-xl font-semibold text-[#C26D42] tabular-nums">
                 {propuestaActiva.deduped_count} / {propuestaActiva.skipped_count}
               </p>
-              <p className="text-[11px] text-[#607268]">Deduped URLs / Rejected entries</p>
+              <p className="text-[11px] text-[#607268]">Repetidos / descartados</p>
             </div>
           </div>
         )}
+      </section>
+
+      <section className="rounded-lg border border-[#D7DFD8] bg-white p-5 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="max-w-2xl">
+            <h3 className="font-semibold text-[#17261F]">Comprobar destinos del menú iPXE</h3>
+            <p className="mt-1 text-xs text-[#53645B]">Busca etiquetas locales para cada opción y detecta identificadores repetidos en un mismo submenú. El archivo se analiza en el navegador sin ejecutarlo.</p>
+          </div>
+          <label className="cursor-pointer rounded-md border border-[#B3C5B7] px-3 py-2 text-xs font-semibold text-[#28523D] hover:bg-[#EDF5EE] focus-within:ring-2">
+            Revisar archivo .ipxe
+            <input className="sr-only" type="file" accept=".ipxe,.txt,text/plain" onChange={async ev=>{
+              const f=ev.currentTarget.files?.[0];
+              ev.currentTarget.value='';
+              if (!f) return;
+              setMenu(null);
+              setFalloMenu('');
+              try {
+                if (f.size > 2*1024*1024) throw Error();
+                const res=revisarMenu(await f.text());
+                if (!res.opciones) throw Error();
+                setMenu(res);
+              } catch {setFalloMenu('Se necesita un menú iPXE con opciones de hasta 2 MiB.');}
+            }}/>
+          </label>
+        </div>
+        {falloMenu && <p role="alert" className="mt-3 text-xs text-red-800">{falloMenu}</p>}
+        {menu && <div role="status" className="mt-3 space-y-2 text-xs">
+          <p>{menu.opciones} opciones · {menu.sinDestino} sin etiqueta de destino · {menu.repetidas} repeticiones dentro del mismo submenú</p>
+          {menu.destinos.length>0 && <details>
+            <summary className="cursor-pointer font-medium text-[#963C24]">Ver {menu.destinos.length} etiquetas ausentes</summary>
+            <p className="mt-1 break-all font-mono">{menu.destinos.join(' · ')}</p>
+          </details>}
+        </div>}
       </section>
 
       {nuntius && (
@@ -241,11 +284,11 @@ export function WeeklyProposalPanel({
             <div>
               <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4D33]">
                 <FileJson className="h-4 w-4" aria-hidden="true" />
-                Dry-Run Preview: {nombreArchivoCargado}
+                Vista previa · {nombreArchivoCargado}
               </p>
               <p className="mt-1 text-xs text-[#394A41]">
                 Ready to merge <strong className="font-semibold">{synkrisisPrevia.updated.length}</strong> updated
-                entries and <strong className="font-semibold">{synkrisisPrevia.added.length}</strong> new verified
+                entries and <strong className="font-semibold">{synkrisisPrevia.added.length}</strong> new
                 entries into the live catalog ({synkrisisPrevia.merged_entries.length} total resources across{' '}
                 {synkrisisPrevia.total_families} families).
               </p>
@@ -260,7 +303,7 @@ export function WeeklyProposalPanel({
                 }}
                 className="rounded-md border border-[#C6D1C8] bg-white px-3 py-1.5 text-xs font-medium text-[#53645B] hover:text-[#17261F]"
               >
-                Discard Preview
+                Descartar
               </button>
               <button
                 type="button"
@@ -269,7 +312,7 @@ export function WeeklyProposalPanel({
                 className="inline-flex items-center gap-1.5 rounded-md bg-[#28523D] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#1E3F2E]"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Apply Proposal to Live Catalog
+                Aplicar al catálogo de trabajo
               </button>
             </div>
           </div>
@@ -291,7 +334,7 @@ export function WeeklyProposalPanel({
         </section>
       )}
 
-      {/* Bloque destacado: 4 imágenes mínimas iPXE de AUX (8.1-beta.1) */}
+      {/* Bloque destacado: 4 imágenes mínimas iPXE de AUX */}
       {imagenesMinimasAux.length > 0 && (
         <section className="rounded-lg border border-[#D7DFD8] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8EDE9] pb-3">
@@ -300,13 +343,13 @@ export function WeeklyProposalPanel({
                 AUX Minimal iPXE Boot Images ({imagenesMinimasAux.length})
               </h3>
               <p className="mt-0.5 text-xs text-[#53645B]">
-                Added from Avatar&apos;s Saturday 8.1-beta.1 proposal with published SHA-256 digests and policy{' '}
+                Imágenes del catálogo importado con sumas SHA-256 publicadas y política{' '}
                 <span className="font-mono text-[#17261F]">004</span>.
               </p>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-medium text-[#1F6A44]">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              SHA-256 verified
+              SHA-256 publicado
             </span>
           </div>
 
@@ -343,7 +386,7 @@ export function WeeklyProposalPanel({
         <section className="rounded-lg border border-[#D7DFD8] bg-white p-5">
           <div className="border-b border-[#E8EDE9] pb-3">
             <h3 className="text-sm font-semibold text-[#17261F]">
-              Updated Catalog Releases ({propuestaActiva.highlights.length})
+              Cambios de tamaño o suma ({propuestaActiva.highlights.length})
             </h3>
             <p className="mt-0.5 text-xs text-[#53645B]">
               Existing resources refreshed with newer upstream releases, sizes, SHA-256 digests, or netboot recipes
@@ -382,7 +425,7 @@ export function WeeklyProposalPanel({
                       ) : (
                         <span className="text-[#17261F]">
                           {cambio.next_release}
-                          {cambio.url_changed ? ' (URL refreshed)' : cambio.recipe_updated ? ' (recipe)' : ' (verified)'}
+                          {cambio.url_changed ? ' (URL refreshed)' : cambio.recipe_updated ? ' (recipe)' : ' (HTTP)'}
                         </span>
                       )}
                     </td>

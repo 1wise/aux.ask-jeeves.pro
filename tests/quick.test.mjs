@@ -6,11 +6,11 @@ import {modelos,peticion,pasarela,buscar,registros,fuentes,recetas,cat,curl} fro
 const params={query:'Debian i386',mode:'recommend',profile:'local',model_id:'qwen3-4b',architecture:'all',max_output_tokens:768}
 const req=(body,headers={})=>new Request('https://example.com/api/ai/ask',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)})
 test('Catalog, architectures, recipe and exact URL lookup',()=>{
- assert.equal(registros.size,685)
+ assert.equal(registros.size,1002)
  assert.equal(fuentes.length,46)
  assert.equal(recetas.length,3)
- assert.equal(buscar('','i386').length,19)
- assert.equal(buscar('Debian i386').length,1)
+ assert.equal(buscar('','i386').length,50)
+ assert.equal(buscar('Debian i386').length,3)
  assert.equal(buscar('Debian i386','arm64').length,0)
  assert.equal(buscar('https://example.invalid/').length,0)
  assert.equal(buscar(cat.entries[0].original_url)[0].id,cat.entries[0].id)

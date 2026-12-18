@@ -117,9 +117,7 @@ interface AuxConfigMaestra {
   edition: {
     domain: string;
     public_origin: string;
-    default_mode: 'standalone' | 'suite';
-    standalone_hosts_suffix: string;
-    suite_hosts_suffix: string;
+    default_mode: 'standalone';
     parent_portal: string;
     aux_portal: string;
     service_id: string;
@@ -1380,6 +1378,7 @@ async function iniciarServidorAux() {
       ok: true,
       service: PHAROS_ASK_JEEVES.identificadorServicio,
       product: PHAROS_ASK_JEEVES.nombreProducto,
+      project_number: PHAROS_ASK_JEEVES.rangoRastreador,
       domain: PHAROS_ASK_JEEVES.dominio,
       version: PHAROS_ASK_JEEVES.version,
       crawler_version: PHAROS_ASK_JEEVES.version,
@@ -1409,6 +1408,7 @@ async function iniciarServidorAux() {
       crawler_rank: auxConfig.edition.crawler_rank,
       service: PHAROS_ASK_JEEVES.identificadorServicio,
       product: PHAROS_ASK_JEEVES.nombreProducto,
+      project_number: PHAROS_ASK_JEEVES.rangoRastreador,
       tagline: PHAROS_ASK_JEEVES.lemaProducto,
       domain: PHAROS_ASK_JEEVES.dominio,
       origin: ORIGEN_PUBLICO_CRAWLER,

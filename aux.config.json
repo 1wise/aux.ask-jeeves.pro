@@ -13,23 +13,19 @@
     "_docs": {
       "domain": "Dominio canonico de publicacion independiente del rastreador.",
       "public_origin": "URL base HTTPS usada en robots.txt, sitemap.xml, manifiesto y comandos curl. Sobrescribible con la variable de entorno PUBLIC_CRAWLER_ORIGIN.",
-      "default_mode": "Modo inicial cuando no se pasa ?mode= ni existe preferencia guardada: 'standalone' (aux.ask-jeeves.pro) o 'suite' (aux.1-s.es completo).",
-      "standalone_hosts_suffix": "Sufijo de dominio que fuerza automaticamente el modo independiente.",
-      "suite_hosts_suffix": "Sufijo de dominio que muestra por defecto la suite completa de 6 modulos AUX.",
+      "default_mode": "El proyecto 01 de Ask-Jeeves funciona de forma independiente.",
       "parent_portal": "Portal principal de la marca Ask-Jeeves.",
-      "aux_portal": "Sitio principal del proyecto AUX.",
+      "aux_portal": "Enlace externo a AUX Assist Suite, un proyecto independiente.",
       "pxe_portal": "Portal hermano de arranque en red PXE>_.",
       "tec_portal": "Portal de comunidad y foros tec.*.",
       "service_id": "Identificador tecnico expuesto en /api/health y /api/crawler/manifest.",
-      "crawler_rank": "Posicion del rastreador en el catalogo Ask-Jeeves ('01' = primer rastreador insignia).",
+      "crawler_rank": "Numero del proyecto en Ask-Jeeves, independiente de la version del programa.",
       "product_name": "Nombre comercial del servicio.",
       "tagline": "Lema tecnico expuesto en metadatos SEO y manifiesto JSON."
     },
     "domain": "aux.ask-jeeves.pro",
     "public_origin": "https://aux.ask-jeeves.pro",
     "default_mode": "standalone",
-    "standalone_hosts_suffix": ".ask-jeeves.pro",
-    "suite_hosts_suffix": ".1-s.es",
     "parent_portal": "https://ask-jeeves.pro",
     "aux_portal": "https://aux.1-s.es",
     "pxe_portal": "http://pxe.1-s.es/",
@@ -487,7 +483,6 @@
   },
   "storage_keys": {
     "_docs": {
-      "edition_mode": "Clave localStorage que recuerda si el operador eligio 'standalone' o 'suite'.",
       "ai_preferences": "Clave localStorage que guarda las preferencias no secretas del motor AI (modelo elegido, temperatura, top_p, tokens, directivas y lenguaje cliente; nunca claves API).",
       "policies": "Sobrescrituras locales del cuarteto CDE (politicas PASCDE).",
       "priorities": "Sobrescrituras locales del cuarteto P (prioridad PASCDE).",
@@ -496,7 +491,6 @@
       "crawled_overrides": "Resultados HTTP y SHA-256 sincronizados durante la sesion.",
       "discovered_entries": "Variantes descubiertas incorporadas al catalogo vivo."
     },
-    "edition_mode": "aux81_edition_mode",
     "ai_preferences": "aux81_ai_preferences_v1",
     "policies": "aux8_policy_overrides_v1",
     "priorities": "aux801_priority_overrides_v1",

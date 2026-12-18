@@ -40,7 +40,6 @@ import {
   AUX_CONFIG,
   construirPlantillasDespliegue,
   PHAROS_ASK_JEEVES,
-  type ModoEdicionAux,
 } from '../lib/edition';
 import { copyToClipboard, downloadJsonFile, downloadTextFile } from '../utils/download';
 
@@ -51,8 +50,6 @@ interface AskJeevesPublishPanelProps {
   totalFamilies: number;
   declaredSources: number;
   declaredSlots: number;
-  editionMode: ModoEdicionAux;
-  onChangeEditionMode: (modo: ModoEdicionAux) => void;
   onExportCatalog?: () => void;
 }
 
@@ -108,8 +105,6 @@ export function AskJeevesPublishPanel({
   totalFamilies,
   declaredSources,
   declaredSlots,
-  editionMode,
-  onChangeEditionMode,
   onExportCatalog,
 }: AskJeevesPublishPanelProps) {
   const [plantillaActiva, setPlantillaActiva] = useState<TipoPlantillaDespliegue>('update');
@@ -201,7 +196,6 @@ export function AskJeevesPublishPanel({
       environment: {
         NODE_ENV: 'production',
         PORT: AUX_CONFIG.server.default_port,
-        VITE_AUX_EDITION: AUX_CONFIG.edition.default_mode,
         PUBLIC_CRAWLER_ORIGIN: PHAROS_ASK_JEEVES.origen,
       },
       config: AUX_CONFIG,
@@ -216,59 +210,20 @@ export function AskJeevesPublishPanel({
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8EDE9] pb-4">
           <div className="max-w-2xl">
             <p className="text-xs font-medium text-[#28523D]">
-              Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version} · {PHAROS_ASK_JEEVES.dominio} · Catálogo AUX {catalogVersion}
+              Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version} · {PHAROS_ASK_JEEVES.dominio}
             </p>
             <h2 className="mt-1 text-lg font-semibold tracking-tight text-[#17261F]">
-              Standalone Crawler Publication for aux.ask-jeeves.pro
+              Publicación y API del crawler
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#53645B]">
-              First flagship crawler of Ask-Jeeves — engineered to prove deterministic upstream discovery across{' '}
-              <strong className="font-semibold text-[#17261F]">{totalResources}</strong> OS, ISO, rescue, and netboot
-              resources ({totalFamilies} families) while preserving full compatibility with{' '}
-              <a
-                href={PHAROS_ASK_JEEVES.origenAuxOficial}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium text-[#28523D] hover:underline"
-              >
-                aux.1-s.es
-              </a>
-              .
+            <p className="mt-1 text-sm leading-relaxed text-[#53645B]">
+              El primer proyecto de Ask-Jeeves comprueba los enlaces de {totalResources} recursos
+              en {totalFamilies} familias y detecta nuevas versiones.
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className="inline-flex rounded-md bg-[#EEF2EE] p-1"
-              role="group"
-              aria-label="Preview publication layout mode"
-            >
-              <button
-                type="button"
-                data-testid="mode-switch-standalone"
-                onClick={() => onChangeEditionMode('standalone')}
-                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                  editionMode === 'standalone'
-                    ? 'bg-white text-[#17261F] shadow-xs'
-                    : 'text-[#53645B] hover:text-[#17261F]'
-                }`}
-              >
-                aux.ask-jeeves.pro Standalone
-              </button>
-              <button
-                type="button"
-                data-testid="mode-switch-suite"
-                onClick={() => onChangeEditionMode('suite')}
-                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
-                  editionMode === 'suite'
-                    ? 'bg-white text-[#17261F] shadow-xs'
-                    : 'text-[#53645B] hover:text-[#17261F]'
-                }`}
-              >
-                aux.1-s.es Full Suite
-              </button>
-            </div>
-          </div>
+          <a href={PHAROS_ASK_JEEVES.repositorioGit + '/tree/v1-ei'} target="_blank"
+            rel="noopener noreferrer" className="rounded-md border border-[#D7DFD8] px-3 py-2 text-sm font-medium text-[#28523D] hover:bg-[#EEF2EE]">
+            Versión 1 de Ei en GitHub
+          </a>
         </div>
 
         {/* Cadena mecanismo -> beneficio (3 pilares sin tarjetas anidadas) */}
@@ -343,7 +298,7 @@ export function AskJeevesPublishPanel({
                 <Archive className="h-4 w-4 text-[#28523D]" aria-hidden="true" />
                 <h4 className="text-xs font-semibold text-[#17261F]">GitHub Source &amp; Releases</h4>
               </div>
-              <span className="font-mono text-[11px] text-[#53645B]">1wise/aux.1-s.es</span>
+              <span className="font-mono text-[11px] text-[#53645B]">1wise/aux.ask-jeeves.pro</span>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -669,7 +624,7 @@ export function AskJeevesPublishPanel({
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </a>
           </span>
-          <span className="font-mono text-[11px]">Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version} · Catálogo AUX {catalogVersion}</span>
+          <span className="font-mono text-[11px]">Ask-Jeeves Crawler v{PHAROS_ASK_JEEVES.version}</span>
         </div>
       </section>
     </div>

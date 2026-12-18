@@ -67,6 +67,11 @@ const CLAVES_PROHIBIDAS = new Set(['__proto__', 'prototype', 'constructor']);
 
 /** Estructura flexible de una entrada cruda dentro de `aux-catalog-v8`. */
 interface CodexCrudoPropuesta {
+  parent_entry_id?: unknown;
+  ia_proposal_owner?: unknown;
+  ia_proposal_bit?: unknown;
+  preset?: unknown;
+  audit?: Partial<CatalogEntry['audit']>;
   id?: unknown;
   name?: unknown;
   family?: unknown;
@@ -305,7 +310,7 @@ function construirEntradaNueva(
       verified: httpVerificado,
       http_status: httpVerificado ? 200 : null,
       checked_at: marcaTemporalIso,
-      integrity: sha256 ? 'official-sha256-matched' : httpVerificado ? 'http-verified-proposal' : 'unverified',
+      integrity: sha256 ? 'sha256-declared' : httpVerificado ? 'http-verified-proposal' : 'unverified',
       boot_test: 'not-tested',
     },
   };
@@ -393,6 +398,110 @@ function actualizarRecetaDesdePropuesta(
   };
 }
 
+// A filtered crawl is evidence for specific IDs, not a replacement catalog.
+// Several distinct boot targets can share one URL. Keep those identities and
+// deduplicate only genuinely new URLs. Remote records never grant boot approval.
+function integrarSeleccion(
+  base: CatalogEntry[], recetas: AuxRecipe[], filas: CodexCrudoPropuesta[],
+  fecha: string, actualizado: string, autor: string, origen: string,
+): WeeklyProposalMergeResult {
+  const lista = base.slice();
+  const indices = new Map(base.map((e, i) => [e.id, i]));
+  const urls = new Set(base.map(e => claveCanonicaUrl(e.original_url)));
+  const vistos = new Set<string>();
+  const cambios: WeeklyProposalUpdateItem[] = [];
+  const altas: WeeklyProposalAddedItem[] = [];
+  const omitidas: WeeklyProposalSkippedItem[] = [];
+  const repetidas: string[] = [];
+  let iguales = 0;
+
+  for (const [i, fila] of filas.entries()) {
+    const id = sanearTexto(fila?.id);
+    const omitir = (reason: string) => omitidas.push({id:id || 'row-'+i, reason});
+    if (!/^[a-zA-Z0-9_.-]{1,160}$/.test(id) || id in Object.prototype || fila.ia_proposal_owner !== 'Avatar') {
+      omitir('Invalid selection ID or origin'); continue;
+    }
+    const val = validarUrlPublicaPropuesta(fila.original_url);
+    if (val.ok === false) { omitir(val.razon); continue; }
+    const url = val.url;
+    const clave = claveCanonicaUrl(url);
+    const pos = indices.get(id);
+    const previa = pos === undefined ? undefined : base[pos];
+    if (vistos.has(id) || (!previa && urls.has(clave))) { repetidas.push(id); continue; }
+    if (previa && claveCanonicaUrl(previa.original_url) !== clave) {
+      omitir('URL changed for an existing ID'); continue;
+    }
+
+    const padre = sanearTexto(fila.parent_entry_id);
+    const raiz = indices.get(padre);
+    if (!previa && (!url.startsWith('https://') || raiz === undefined || base[raiz].family !== fila.family)) {
+      omitir('New variants require HTTPS and a known parent in the same family'); continue;
+    }
+    const obs = fila.audit;
+    const marca = sanearTexto(obs?.checked_at);
+    const codigo = obs?.http_status;
+    if (obs?.verified !== true || obs.status !== 'reachable' || typeof codigo !== 'number'
+        || !Number.isInteger(codigo) || codigo < 200 || codigo >= 300 || !Number.isFinite(Date.parse(marca))
+        || Date.parse(marca) > Date.parse(actualizado)) {
+      omitir('Missing successful dated HTTP observation'); continue;
+    }
+    vistos.add(id);
+    if (previa && Date.parse(previa.audit.checked_at) >= Date.parse(marca)) { iguales++; continue; }
+    const sha = extraerKryptosSha256(fila);
+    if ((fila.sha256 && !sha) || (sha && previa?.sha256 && previa.sha256.toLowerCase() !== sha)) {
+      omitir('Invalid or conflicting SHA-256'); continue;
+    }
+    const nueva = construirEntradaNueva(fila, id, url, marca);
+    const ant = previa || nueva;
+    const item: CatalogEntry = {
+      ...ant,
+      // Preserve the operator's status bits and identity. Object-valued AI
+      // flags belong in provenance, never in the 24-bit PASCDE word.
+      identity: previa?.identity || 'discovered-'+id,
+      parent_entry_id: previa ? previa.parent_entry_id : padre,
+      ia_proposal_owner: 'Avatar',
+      ia_proposal_bit: fila.ia_proposal_bit === true,
+      preset: sanearTexto(fila.preset, '', 32),
+      availability: ant.availability | 4,
+      known_mask: ant.known_mask | (1 << 18),
+      has_recipe: previa?.has_recipe ?? false,
+      size_bytes: Number.isSafeInteger(nueva.size_bytes) && nueva.size_bytes > 0 ? nueva.size_bytes : ant.size_bytes,
+      sha256: ant.sha256 || sha,
+      checksum_source: ant.checksum_source || validarUrlOpcional(fila.checksum_source),
+      audit: {
+        ...ant.audit, status:'reachable', verified:true, http_status:codigo, checked_at:marca,
+        // Links and digest declarations alone do not verify any payload.
+        integrity: previa?.sha256 ? previa.audit.integrity : sha ? 'sha256-declared' : 'unhashed',
+      },
+    };
+    if (previa && pos !== undefined) {
+      lista[pos] = item;
+      cambios.push({id, name:item.name, family:item.family, previous_release:previa.release,
+        next_release:item.release, url_changed:false, sha_updated:item.sha256 !== previa.sha256,
+        size_updated:item.size_bytes !== previa.size_bytes, recipe_updated:false,
+        size_bytes:item.size_bytes, sha256:item.sha256});
+    } else {
+      urls.add(clave);
+      lista.push(item);
+      altas.push({id, name:item.name, family:item.family, release:item.release, architecture:item.architecture,
+        size_bytes:item.size_bytes, sha256:item.sha256, http_verified:true, source_sweep:marca});
+    }
+  }
+  if (!iguales && !cambios.length && !altas.length) throw new Error('La selección no contiene observaciones admisibles.');
+  return {
+    summary: {
+      schema:'aux-catalog-v8', version:fecha+'-avatar', source_version:origen, timestamp:fecha, updated_at:actualizado,
+      author:autor, note:'Selección filtrada de Avatar. El estado HTTP procede del rastreo importado. La integridad de las imágenes y el arranque se comprueban por separado.',
+      proposal_entries_count:filas.length, updated_count:cambios.length, added_count:altas.length,
+      deduped_count:repetidas.length, skipped_count:omitidas.length,
+      preserved_existing_count:base.length-cambios.length,
+      highlights:cambios.filter(c=>c.sha_updated || c.size_updated).slice(0,24),
+    },
+    merged_entries:lista, merged_recipes:recetas.slice(), updated:cambios, added:altas, skipped:omitidas,
+    deduped_ids:repetidas, unchanged_count:iguales, total_families:new Set(lista.map(e=>e.family)).size,
+  };
+}
+
 /**
  * Valida, deduplica y fusiona una propuesta semanal `aux-catalog-v8` sobre el
  * catálogo actual de AUX sin perder ninguna entrada previa ni sobreescribir
@@ -423,11 +532,19 @@ export function fusionarPropuestaSemanal(
   }
 
   const metaCruda = doc.metadata && typeof doc.metadata === 'object' ? doc.metadata : {};
-  const versionPropuesta = sanearTexto(metaCruda.version, '8.1-beta.1-weekly-proposal', 96);
+  const versionPropuesta = sanearTexto(metaCruda.version, 'weekly-proposal', 96);
   const marcaFecha = sanearTexto(metaCruda.Timestamp || metaCruda.timestamp, new Date().toISOString().slice(0, 10), 32);
   const marcaUpdatedAt = sanearTexto(doc.updated_at, new Date().toISOString(), 64);
   const autorPropuesta = sanearTexto(metaCruda['Author & Credits'] || metaCruda.author, 'https://www.alawise.es/1-s', 160);
   const notaPropuesta = sanearTexto(metaCruda.note, 'Weekly catalog proposal.', 400);
+
+  if (doc.entries.every(fila => fila?.ia_proposal_owner === 'Avatar')) {
+    if (!Number.isFinite(Date.parse(marcaUpdatedAt)) || !Number.isFinite(Date.parse(marcaFecha))) {
+      throw new Error('Fecha de propuesta inválida.');
+    }
+    return integrarSeleccion(entradasActuales, recetasActuales, doc.entries, marcaFecha.slice(0,10),
+      marcaUpdatedAt, autorPropuesta, versionPropuesta);
+  }
 
   const idsActuales = new Set(entradasActuales.map((e) => e.id));
   const rechazadas: WeeklyProposalSkippedItem[] = [];

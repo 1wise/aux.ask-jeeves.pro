@@ -145,7 +145,7 @@ export default function Inicio(){
     <link rel="stylesheet" href="/quick.css"/>
     <header>
       <div className="contenedor cabecera">
-        <button className="marca" aria-label="AUX Ask Jeeves, inicio" onClick={()=>cambiarPagina(0)}><img width="36" height="36" src="/favicon.svg" alt=""/><strong>AUX</strong><span>Ask Jeeves v2</span></button>
+        <button className="marca" aria-label="Ask-Jeeves Crawler, inicio" onClick={()=>cambiarPagina(0)}><img width="36" height="36" src="/favicon.svg" alt=""/><strong>Ask-Jeeves</strong><span>v2</span></button>
         <nav>{menu.map(([n,I],i)=><button key={n} aria-current={i===pagina?'page':undefined} onClick={()=>cambiarPagina(i)}><I/>{n}</button>)}</nav>
         <div className="acceso"><a href="/" className="volver">Barrido completo</a>
           <button className="servidor" onClick={()=>conectar(true)} title={estado||'Conexión del laboratorio'}><Server/><span>Excalibur</span>{estado?<Check size={16} className="bien"/>:<ChevronDown size={15}/>}</button>
@@ -158,8 +158,8 @@ export default function Inicio(){
       <section className="hero">
         <Relieve/>
         <div className="hero-texto">
-          <h1>{['AUX Crawler','Catálogo AUX','Fuentes','Historial'][pagina]}<span className="cursor">_</span></h1>
-          <p>{['Localiza imágenes, verifica enlaces y prepara arranques iPXE.','Explora los recursos de arranque y recuperación de AUX.','Consulta los índices oficiales y descubre variantes.','Consultas y comprobaciones de esta pestaña.'][pagina]}</p>
+          <h1>{['Ask-Jeeves Crawler','Catálogo','Fuentes','Historial'][pagina]}<span className="cursor">_</span></h1>
+          <p>{['Localiza imágenes, verifica enlaces y prepara arranques iPXE.','Explora los recursos de arranque y recuperación del catálogo.','Consulta los índices oficiales y descubre variantes.','Consultas y comprobaciones de esta pestaña.'][pagina]}</p>
           <div className="cifras">
             <span><Database/>{cat.entries.length} recursos</span><i/><span><Layers3/>{familias.length} familias</span><i/><span><Globe2/>{fuentes.length} fuentes</span>
           </div>
@@ -215,7 +215,7 @@ export default function Inicio(){
         <div className="borde">{!historial.length&&<div className="vacio"><History/><h3>Aún no hay actividad</h3><p>Aquí aparecerán las últimas 50 operaciones de esta pestaña.</p><button className="sutil" onClick={()=>cambiarPagina(0)}>Abrir consola</button></div>}
         {historial.map((r,i)=><div key={i} className="fuente"><span className="mono">{r.hora}</span><div><strong>{r.titulo}</strong><div className="metadato">{r.consulta}</div></div><span>{r.estado}</span>{r.consulta&&<button className="sutil" onClick={()=>{cambiarPagina(0);cambiarModo(r.modo);escribir(r.consulta)}}>Recuperar</button>}</div>)}</div>
       </section>}
-      <footer><a href="/">Barrido completo</a><span>Ask-Jeeves Crawler v2.0.0 · Catálogo AUX {cat.version}</span><a href="https://aux.1-s.es" rel="noreferrer" target="_blank">aux.1-s.es</a><a href={repo} target="_blank" rel="noreferrer">GitHub</a><a href="https://www.alawise.es/1-s" target="_blank" rel="noreferrer">1wise</a></footer>
+      <footer><a href="/">Barrido completo</a><span>Ask-Jeeves Crawler v2.0.0 · Proyecto 01</span><a href="https://aux.1-s.es" rel="noreferrer" target="_blank">AUX Assist Suite ↗</a><a href={repo} target="_blank" rel="noreferrer">GitHub</a><a href="https://www.alawise.es/1-s" target="_blank" rel="noreferrer">1wise</a></footer>
     </main>
     {conexion&&<Dialogo nombre="Conexión con Excalibur" cerrar={()=>conectar(false)}><Conexion modelo={modelo} setModelo={cambiarModelo} acceso={acceso} setAcceso={a=>{setAcceso(a);estadoLab('');errorLab('')}} probar={probar} ocupado={!!ocupado} estado={estado} error={testError}/></Dialogo>}
     {detalle&&<Dialogo nombre="Ficha del recurso" cerrar={()=>ver(undefined)}><Detalle r={detalle} s={sondas[detalle.id]} ocupado={!!ocupado} ejecutar={()=>comprobar([detalle.id])} consultar={()=>preparar(detalle)}/>{error&&<div className="alerta">{error}</div>}</Dialogo>}

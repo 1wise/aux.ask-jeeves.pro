@@ -2,7 +2,7 @@
 
 18 de diciembre de 2026 · Crawler 2.0.0 · [AlaWise](https://www.alawise.es/1-s)
 
-El ejecutor de Excalibur y la vista de barrido comparten la cola y las reglas de actualización. El catálogo de partida sigue siendo AUX 8.1-beta.1. Contiene 685 recursos de 161 familias, incluidas 19 entradas i386. La fecha y las cifras de la sincronización inicial corresponden a esa instantánea.
+El ejecutor de Excalibur y la vista de barrido comparten la cola y las reglas de actualización. El proyecto 01 de Ask-Jeeves mantiene una copia de trabajo del catálogo. La copia de trabajo incluye 1.002 recursos de 161 familias, con 50 entradas i386. La fecha y las cifras de la sincronización inicial corresponden a esa instantánea.
 
 ## Trabajo desde la web
 
@@ -91,4 +91,4 @@ Los proveedores externos son opcionales. En Sites se usa el cURL del cliente con
 
 ## Alcance de las pruebas
 
-Se comprobaron la instalación limpia con npm, TypeScript, el build y 26 pruebas automáticas. La simulación recorrió 685 entradas en navegador y terminal, incluidas pausas y reanudaciones. La verificación C:3 se hizo con respuestas HTTP controladas, con casos de 404, 410, rechazo de HTML, Range, i386, índices parciales, duplicados y discrepancias de sumas. Las pruebas no certifican la disponibilidad actual de los enlaces externos ni la inferencia real de Excalibur.
+Se comprobaron la instalación limpia con npm, TypeScript, la compilación y las pruebas automáticas. La simulación C:0 recorre 1.002 entradas por API y terminal, incluidas pausas y reanudaciones. La verificación C:3 se hizo con respuestas HTTP controladas, con casos de 404, 410, rechazo de HTML, Range, i386, índices parciales, duplicados y discrepancias de sumas. Las pruebas no certifican la disponibilidad actual de los enlaces externos ni la inferencia real de Excalibur.

@@ -69,6 +69,9 @@ export interface BootEvidence {
  */
 export interface CatalogEntry {
   parent_entry_id?: string;
+  ia_proposal_owner?: string;
+  ia_proposal_bit?: boolean;
+  preset?: string;
   id: string;
   name: string;
   family: string;
@@ -449,6 +452,7 @@ export interface WeeklyProposalSkippedItem {
 
 /** Resumen persistible de la propuesta semanal activa en `catalog.json`. */
 export interface WeeklyProposalSummary {
+  source_version?: string;
   schema: string;
   version: string;
   timestamp: string;

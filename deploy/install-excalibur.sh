@@ -24,7 +24,7 @@ cd "$stage"
 npm ci --no-fund --no-audit
 npm test
 npm run lint
-VITE_AUX_EDITION=standalone npm run build
+npm run build
 npm run sweep -- --level 0 --out dry-run
 node --input-type=module <<'NODE'
 import { readFileSync } from 'node:fs'

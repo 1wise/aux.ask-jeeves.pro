@@ -1,33 +1,9 @@
-/**
- * ============================================================================
- * Ask-Jeeves Crawler 2.0.0 · CONFIGURACIÓN DE EDICIÓN INDEPENDIENTE (aux.ask-jeeves.pro)
- * ============================================================================
- * Timestamp: 2026-12-18
- * Version: 2.0.0
- * Author & Credits : https://www.alawise.es/1-s
- * License          : CC BY-NC-SA 4.0 / SPDX-License-Identifier: Apache-2.0
- *
- * Propósito del módulo:
- *   Define los parámetros de publicación independiente del rastreador AUX como
- *   primer rastreador insignia de Ask-Jeeves (`aux.ask-jeeves.pro`), manteniendo
- *   compatibilidad total con la suite completa `aux.1-s.es`.
- *   Determina automáticamente el modo inicial según el dominio activo, parámetro
- *   de consulta (`?mode=standalone` / `?mode=suite`) o variable `VITE_AUX_EDITION`.
- *
- * Léxico 1wise (Castellano · Latín · Griego):
- *   - editio         (lat. edición)        : modo de presentación (standalone vs suite)
- *   - hospes         (lat. anfitrión)      : dominio público de despliegue
- *   - pharos         (gr. φάρος, insignia) : metadatos de marca Ask-Jeeves Crawler 2.0.0
- * ============================================================================
- */
-
+// Timestamp: 2026-12-18 | Version: 2.0.0 | Author & Credits: https://www.alawise.es/1-s
+// The project number and software version remain stable when the catalog changes.
 import auxConfigData from '../../aux.config.json' with { type: 'json' };
 
 /** Configuración maestra documentada cargada desde `/aux.config.json`. */
 export const AUX_CONFIG = auxConfigData;
-
-/** Modos de presentación admitidos por la consola web. */
-export type ModoEdicionAux = 'standalone' | 'suite';
 
 const dominioPadreCalculado = AUX_CONFIG.edition.parent_portal
   .replace(/^https?:\/\//i, '')
@@ -55,66 +31,6 @@ export const PHAROS_ASK_JEEVES = {
   identificadorServicio: AUX_CONFIG.edition.service_id,
   rangoRastreador: AUX_CONFIG.edition.crawler_rank,
 } as const;
-
-/**
- * Determina el modo de presentación inicial (`standalone` para `aux.ask-jeeves.pro`
- * o `suite` para la consola completa `aux.1-s.es`).
- *
- * Reglas de prioridad:
- *   1. Parámetro explícito en URL (`?mode=suite` o `?mode=standalone`).
- *   2. Dominio oficial configurado en `aux.config.json` (`standalone_hosts_suffix`).
- *   3. Preferencia guardada del operador en `localStorage`.
- *   4. Dominio de suite configurado en `aux.config.json` (`suite_hosts_suffix`).
- *   5. Variable de compilación `VITE_AUX_EDITION` (`standalone` o `suite`).
- *   6. Por defecto: `AUX_CONFIG.edition.default_mode`.
- */
-export function resolverModoEdicionInicial(
-  hostname: string,
-  search: string,
-  envEdition?: string,
-  preferenciaGuardada?: string | null,
-): ModoEdicionAux {
-  const hostLimpio = (hostname || '').trim().toLowerCase();
-  const params = new URLSearchParams(search || '');
-  const modoQuery = (params.get('mode') || params.get('edition') || '').trim().toLowerCase();
-
-  if (modoQuery === 'suite' || modoQuery === 'full' || modoQuery === 'aux') {
-    return 'suite';
-  }
-  if (modoQuery === 'standalone' || modoQuery === 'ask-jeeves' || modoQuery === 'crawler') {
-    return 'standalone';
-  }
-
-  // En el dominio oficial de Ask-Jeeves se prioriza siempre el modo independiente
-  const sufijoStandalone = AUX_CONFIG.edition.standalone_hosts_suffix.toLowerCase();
-  if (hostLimpio === PHAROS_ASK_JEEVES.dominio || hostLimpio.endsWith(sufijoStandalone)) {
-    return 'standalone';
-  }
-
-  if (preferenciaGuardada === 'suite' || preferenciaGuardada === 'standalone') {
-    return preferenciaGuardada;
-  }
-
-  // En el dominio completo aux.1-s.es se muestra la suite completa por defecto
-  const sufijoSuite = AUX_CONFIG.edition.suite_hosts_suffix.toLowerCase();
-  const dominioSuite = AUX_CONFIG.edition.aux_portal
-    .replace(/^https?:\/\//i, '')
-    .replace(/\/.*$/, '')
-    .toLowerCase();
-  if (hostLimpio === dominioSuite || hostLimpio.endsWith(sufijoSuite)) {
-    return 'suite';
-  }
-
-  const envLimpio = (envEdition || '').trim().toLowerCase();
-  if (envLimpio === 'suite' || envLimpio === 'aux') {
-    return 'suite';
-  }
-  if (envLimpio === 'standalone' || envLimpio === 'ask-jeeves') {
-    return 'standalone';
-  }
-
-  return AUX_CONFIG.edition.default_mode === 'suite' ? 'suite' : 'standalone';
-}
 
 /**
  * Genera plantillas listas para producción (Caddy, Nginx, systemd, CLI y copia
@@ -190,7 +106,6 @@ EnvironmentFile=-${deploy.working_directory}/.env
 Environment=NODE_ENV=production
 Environment=AUX_BIND_HOST=127.0.0.1
 Environment=PORT=${puerto}
-Environment=VITE_AUX_EDITION=standalone
 Environment=PUBLIC_CRAWLER_ORIGIN=${origen}
 DynamicUser=yes
 StateDirectory=aux-ask-jeeves
@@ -206,11 +121,11 @@ WantedBy=multi-user.target`;
 
   const comandosActualizacion = `cd ${deploy.working_directory} &&
 git pull --ff-only origin main &&
-VITE_AUX_EDITION=standalone bash deploy/install-excalibur.sh`;
+bash deploy/install-excalibur.sh`;
 
   const comandosBuild = `git clone ${PHAROS_ASK_JEEVES.repositorioGit}.git ${deploy.working_directory} &&
 cd ${deploy.working_directory} &&
-VITE_AUX_EDITION=standalone bash deploy/install-excalibur.sh`;
+bash deploy/install-excalibur.sh`;
 
   const scriptExcalibur = `#!/usr/bin/env bash
 # Timestamp: 2026-12-18 | Version: 2.0.0 | Author & Credits: https://www.alawise.es/1-s

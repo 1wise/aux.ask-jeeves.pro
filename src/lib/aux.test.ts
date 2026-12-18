@@ -84,8 +84,8 @@ import {
 } from './proposal';
 import {
   construirPlantillasDespliegue,
+  AUX_CONFIG,
   PHAROS_ASK_JEEVES,
-  resolverModoEdicionInicial,
 } from './edition';
 import {
   buscarCandidatosCatalogo,
@@ -416,7 +416,7 @@ test('installer escapa valores POSIX y valida usuarios; iPXE bloquea metacaracte
   assert.equal(formatBytes(977272832), '932 MiB');
 });
 
-test('datos sincronizados 8.1-beta.1 integran propuesta semanal de Avatar (685 entradas, 161 familias, aux-minimal-ipxe, Windows/macOS, 46 fuentes y 71 ranuras)', () => {
+test('Ask-Jeeves 2.0.0 integra la selección de Avatar (1002 entradas, 161 familias, aux-minimal-ipxe, Windows/macOS, 46 fuentes y 71 ranuras)', () => {
   const catalogoDisco = JSON.parse(
     fs.readFileSync(path.resolve(process.cwd(), 'src/data/catalog.json'), 'utf-8'),
   ) as CatalogBundle;
@@ -424,8 +424,8 @@ test('datos sincronizados 8.1-beta.1 integran propuesta semanal de Avatar (685 e
     fs.readFileSync(path.resolve(process.cwd(), 'src/data/crawler_sources.json'), 'utf-8'),
   ) as CrawlerBundle;
 
-  assert.equal(catalogoDisco.version, '8.1-beta.1');
-  assert.equal(catalogoDisco.entries.length, 685);
+  assert.equal(catalogoDisco.version, '2026-12-18-avatar');
+  assert.equal(catalogoDisco.entries.length, 1002);
   assert.equal(new Set(catalogoDisco.entries.map((e) => e.family)).size, 161);
   assert.ok(catalogoDisco.entries.some((e) => e.family === 'aux' && e.id === 'aux-minimal-ipxe'));
   assert.ok(catalogoDisco.entries.some((e) => e.family === 'windows'));
@@ -438,10 +438,10 @@ test('datos sincronizados 8.1-beta.1 integran propuesta semanal de Avatar (685 e
     catalogoDisco.recipes.find((r) => r.id === 'aux-debian-netboot-amd64')?.release,
     '13.8',
   );
-  assert.equal(catalogoDisco.weekly_proposal?.timestamp, '2026-12-12');
-  assert.equal(catalogoDisco.weekly_proposal?.updated_count, 20);
-  assert.equal(catalogoDisco.weekly_proposal?.added_count, 318);
-  assert.equal(catalogoDisco.weekly_proposal?.deduped_count, 4);
+  assert.equal(catalogoDisco.weekly_proposal?.timestamp, '2026-12-18');
+  assert.equal(catalogoDisco.weekly_proposal?.updated_count, 183);
+  assert.equal(catalogoDisco.weekly_proposal?.added_count, 317);
+  assert.equal(catalogoDisco.weekly_proposal?.deduped_count, 0);
 
   assert.equal(fuentesDisco.version, '8.0.1-beta.9');
   assert.equal(fuentesDisco.download_sources.length, 46);
@@ -829,17 +829,12 @@ test('edition resuelve modo standalone para aux.ask-jeeves.pro y genera plantill
   assert.equal(PHAROS_ASK_JEEVES.dominio, 'aux.ask-jeeves.pro');
   assert.equal(PHAROS_ASK_JEEVES.origen, 'https://aux.ask-jeeves.pro');
 
-  // Parámetro explícito ?mode tiene máxima prioridad
-  assert.equal(resolverModoEdicionInicial('aux.ask-jeeves.pro', '?mode=suite', 'standalone', 'standalone'), 'suite');
-  assert.equal(resolverModoEdicionInicial('aux.1-s.es', '?mode=standalone', 'suite', 'suite'), 'standalone');
-
-  // Dominios de producción sin ?mode ni preferencia guardada
-  assert.equal(resolverModoEdicionInicial('aux.ask-jeeves.pro', '', undefined, null), 'standalone');
-  assert.equal(resolverModoEdicionInicial('aux.1-s.es', '', undefined, null), 'suite');
-
-  // Preferencia guardada del operador respetada
-  assert.equal(resolverModoEdicionInicial('localhost', '', 'standalone', 'suite'), 'suite');
-  assert.equal(resolverModoEdicionInicial('localhost', '', 'suite', 'standalone'), 'standalone');
+  assert.equal(PHAROS_ASK_JEEVES.repositorioGit, 'https://github.com/1wise/aux.ask-jeeves.pro');
+  assert.equal(PHAROS_ASK_JEEVES.rangoRastreador, '01');
+  assert.equal(PHAROS_ASK_JEEVES.version, '2.0.0');
+  assert.equal(AUX_CONFIG.edition.default_mode, 'standalone');
+  assert.equal('suite_hosts_suffix' in AUX_CONFIG.edition, false);
+  assert.equal('edition_mode' in AUX_CONFIG.storage_keys, false);
 
   // Plantillas de despliegue incluyen dominio, puerto y modo independiente
   const plantillas = construirPlantillasDespliegue('8.1-beta.1', 3000);
@@ -848,7 +843,7 @@ test('edition resuelve modo standalone para aux.ask-jeeves.pro y genera plantill
   assert.match(plantillas.nginx, /server_name aux\.ask-jeeves\.pro;/);
   assert.match(plantillas.nginx, /listen \[::\]:443 ssl http2;/);
   assert.match(plantillas.systemd, /Environment=PUBLIC_CRAWLER_ORIGIN=https:\/\/aux\.ask-jeeves\.pro/);
-  assert.match(plantillas.comandosBuild, /VITE_AUX_EDITION=standalone/);
+  assert.match(plantillas.comandosBuild, /bash deploy\/install-excalibur\.sh/);
 });
 
 test('aiCatalog pre-selecciona candidatos reales en ES/EN y descarta entry_ids inventados', () => {

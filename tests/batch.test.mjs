@@ -138,6 +138,8 @@ test('The crawler release and the AUX catalog keep separate versions across the 
       assert.equal(data.version,cat.version)
     }else{
       assert.equal(data.version,pkg.version)
+      assert.equal(data.project_number,"01")
+      assert.equal(data.domain,"aux.ask-jeeves.pro")
       assert.equal(data.catalog_version,cat.version)
     }
   }
